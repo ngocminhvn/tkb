@@ -39,8 +39,9 @@ data class AppUpdateDownloadResult(
     val error: String? = null,
 )
 
+enum class UpdateChannel { RELEASE, DEV }
+
 object AppUpdateManager {
-    private const val UPDATE_JSON_URL = "https://ngocminhvn.github.io/tkb/update.json"
     private const val EXPECTED_UPDATE_PREFIX = "https://ngocminhvn.github.io/tkb/"
 
     fun getAppVersion(context: Context): Pair<Long, String> {
@@ -63,11 +64,12 @@ object AppUpdateManager {
         return Pair(currentCode, currentName)
     }
 
-    fun check(context: Context): AppUpdateCheckResult {
+    fun check(context: Context, channel: UpdateChannel = UpdateChannel.RELEASE): AppUpdateCheckResult {
         val (currentCode, currentName) = getAppVersion(context)
 
         return try {
-            val endpoint = UPDATE_JSON_URL + "?t=" + System.currentTimeMillis()
+            val prefix = EXPECTED_UPDATE_PREFIX + if (channel == UpdateChannel.DEV) "dev/" else ""
+            val endpoint = prefix + "update.json?t=" + System.currentTimeMillis()
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
@@ -89,7 +91,10 @@ object AppUpdateManager {
                     )
                 }
                 val payload = connection.inputStream.use { it.readBytes() }
-                RustPortalCore.readReleaseUpdate(currentCode, EXPECTED_UPDATE_PREFIX, payload)
+                RustPortalCore.readReleaseUpdate(currentCode, prefix, payload)?.takeIf {
+                    if (channel == UpdateChannel.DEV) it.versionName.endsWith("dev")
+                    else !it.versionName.endsWith("dev", ignoreCase = true)
+                }
             } finally {
                 connection.disconnect()
             }

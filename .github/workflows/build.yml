@@ -2,6 +2,11 @@ name: Build TKB APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release (R) — unchecked builds Dev'
+        type: boolean
+        default: false
   # A single migration marker triggers this build; other commits stay manual.
   push:
     branches: [main]
@@ -25,6 +30,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TKB_CHANNEL: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'release' || 'dev' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,7 +96,9 @@ jobs:
       - name: Bump version
         run: |
           sed -i "s/versionCode = [0-9]*/versionCode = $((100000 + GITHUB_RUN_NUMBER))/" app/build.gradle.kts
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.0.${GITHUB_RUN_NUMBER}\"/" app/build.gradle.kts
+          suffix=dev
+          [[ "$TKB_CHANNEL" != release ]] || suffix=R
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.0.${GITHUB_RUN_NUMBER}${suffix}\"/" app/build.gradle.kts
           grep -E "versionCode|versionName" app/build.gradle.kts
 
       - name: Decode keystore
@@ -139,64 +148,24 @@ jobs:
             echo "::warning::Previous APK unavailable; checked certificate against existing keystore."
           fi
 
-      - name: Prepare release files
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk TKB-SV.apk
-          xz -9 -k TKB-SV.apk
-          python3 - <<'PY'
-          import hashlib, json, os, subprocess
-          from datetime import datetime, timezone
-          version_code = 100000 + int(os.environ["GITHUB_RUN_NUMBER"])
-          version_name = f"1.0.0.{os.environ['GITHUB_RUN_NUMBER']}"
-          changelog = subprocess.check_output(
-              ["git", "log", "-1", "--pretty=%s"], text=True
-          ).strip()
-          commit = os.environ["GITHUB_SHA"]
-          def sha256(path):
-              h = hashlib.sha256()
-              with open(path, "rb") as f:
-                  for chunk in iter(lambda: f.read(1 << 20), b""):
-                      h.update(chunk)
-              return h.hexdigest()
-          update = {
-              "versionCode": version_code,
-              "versionName": version_name,
-              "apkUrl": "https://ngocminhvn.github.io/tkb/TKB-SV.apk",
-              "packageUrl": "https://ngocminhvn.github.io/tkb/TKB-SV.apk.xz",
-              "compression": "xz",
-              "sha256": sha256("TKB-SV.apk"),
-              "packageSha256": sha256("TKB-SV.apk.xz"),
-              "sizeBytes": os.path.getsize("TKB-SV.apk"),
-              "packageSizeBytes": os.path.getsize("TKB-SV.apk.xz"),
-              "changelog": changelog,
-              "commit": commit,
-              "publishedAt": datetime.now(timezone.utc).isoformat(),
-          }
-          with open("update.json", "w") as f:
-              json.dump(update, f, indent=2, ensure_ascii=False)
-          print(json.dumps(update, indent=2, ensure_ascii=False))
-          PY
-          touch .nojekyll
-          ls -lh TKB-SV.apk TKB-SV.apk.xz update.json
+      - name: Prepare and preserve both update channels
+        run: python3 scripts/publish-update-channels.py
 
-      - name: Upload TKB-SV.apk Artifact
+      - name: Upload signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TKB-SV.apk
-          path: TKB-SV.apk
-
-      - name: Stage Pages files
-        run: |
-          mkdir -p pages
-          cp TKB-SV.apk TKB-SV.apk.xz update.json .nojekyll pages/
-          ls -lh pages/
+          name: TKB-SV-${{ env.TKB_CHANNEL }}
+          path: output/*.apk
+          if-no-files-found: error
 
       - name: Upload GitHub Pages artifact
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: pages
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

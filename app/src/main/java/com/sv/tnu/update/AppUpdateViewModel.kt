@@ -45,12 +45,12 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         currentVersionName = name
     }
 
-    fun checkForUpdate(manual: Boolean = false) {
+    fun checkForUpdate(manual: Boolean = false, channel: UpdateChannel = UpdateChannel.RELEASE) {
         if (_isChecking.value || _downloading.value) return
         _isChecking.value = true
 
         viewModelScope.launch(Dispatchers.IO) {
-            val result = AppUpdateManager.check(getApplication())
+            val result = AppUpdateManager.check(getApplication(), channel)
             withContext(Dispatchers.Main) {
                 _isChecking.value = false
                 if (result.update != null) {
@@ -59,7 +59,8 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                     _errorMessage.value = null
                     _showDialog.value = true
                 } else if (manual) {
-                    val msg = result.error ?: "Bạn đang sử dụng phiên bản mới nhất ($currentVersionName)."
+                    val label = if (channel == UpdateChannel.DEV) "Dev" else "Release"
+                    val msg = result.error ?: "Không có bản $label mới hơn ($currentVersionName)."
                     Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
                 }
             }

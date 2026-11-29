@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sv.tnu.ui.expressive.expressiveClickable
+import com.sv.tnu.ui.expressive.expressiveCombinedClickable
+import com.sv.tnu.update.UpdateChannel
 import com.sv.tnu.data.AuthStore
 import com.sv.tnu.notifications.ScheduleReminders
 import com.sv.tnu.rust.RustScheduleCore
@@ -594,6 +596,7 @@ fun SettingsScreen(
                 title = "Thông tin ứng dụng",
                 subtitle = "TKB SV • Phiên bản ${appUpdateViewModel.currentVersionName}",
                 onClick = { appUpdateViewModel.checkForUpdate(manual = true) },
+                onLongClick = { appUpdateViewModel.checkForUpdate(manual = true, channel = UpdateChannel.DEV) },
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -926,13 +929,15 @@ private fun ActionCard(
     title: String,
     subtitle: String,
     trailing: @Composable (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .expressiveClickable(onClick = onClick),
+            .then(if (onLongClick == null) Modifier.expressiveClickable(onClick = onClick)
+                else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick)),
         shape = AppCardDefaults.shape,
         colors = AppCardDefaults.colors(),
         elevation = AppCardDefaults.elevation(),

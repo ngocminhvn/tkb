@@ -1,5 +1,9 @@
 # TKB SV — Thời khóa biểu TNUT (Android)
 
+[![Tải APK Release](https://img.shields.io/badge/Download-Release-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://ngocminhvn.github.io/tkb/TKB-SV.apk) [![Tải APK Dev](https://img.shields.io/badge/Download-Dev-6b7280?style=for-the-badge&logo=android&logoColor=white)](https://ngocminhvn.github.io/tkb/dev/TKB-SV.apk)
+
+Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (chỉ tải được sau lần phát hành Dev đầu tiên). [Trang tải cả hai kênh](https://ngocminhvn.github.io/tkb/).
+
 Ứng dụng Android mã nguồn mở để xem **thời khóa biểu, lịch thi và ghi chú môn học** cho sinh viên Đại học Kỹ thuật Công nghiệp Thái Nguyên (TNUT).
 
 - Lấy dữ liệu theo phiên đăng nhập **trực tiếp** từ [portal.tnut.edu.vn](https://portal.tnut.edu.vn), không qua API/máy chủ trung gian do dự án vận hành.
@@ -136,11 +140,10 @@ bash scripts/build-rust-android.sh
 
 ### CI/phát hành
 
-- [`build.yml`](.github/workflows/build.yml): chạy khi push `main` hoặc bấm chạy tay; build Rust 4 ABI, build Release có R8, kiểm tra chữ ký, xuất APK và dữ liệu cập nhật, deploy GitHub Pages.
-
-**APK hiện được cấu hình phát hành tại:** https://ngocminhvn.github.io/tkb/TKB-SV.apk
-
-**Chú ý:** sửa tài liệu rồi push `main` cũng kích hoạt workflow `build.yml` theo cấu hình hiện tại. Không mặc định coi build thành công khi chưa kiểm tra Actions.
+- [`build.yml`](.github/workflows/build.yml): chạy tay (bỏ chọn Release = Dev, chọn Release = Release) hoặc marker CI đã cấu hình. Hai kênh đều build R8, Rust 4 ABI và dùng cùng chữ ký/app ID; versionCode vẫn tăng theo run number. Tên phiên bản `1.0.0.<run>dev` hoặc `1.0.0.<run>R`.
+- GitHub Pages giữ bản mới nhất của mỗi kênh. Release dùng đường dẫn `TKB-SV.apk` và `update.json` cũ để các bản đang cài tiếp tục cập nhật; Dev dùng `dev/TKB-SV.apk` và `dev/update.json`. Mỗi lần build chỉ thay kênh được chọn, giữ kênh kia.
+- Trong app: tự kiểm tra ngầm **Release** khi vào màn hình chính; bấm thông tin phiên bản để kiểm tra Release, giữ lâu để kiểm tra Dev. Không hạ versionCode hoặc tự chuyển sang Dev.
+- Push README hoặc source thông thường không tự build. Không coi build thành công khi chưa kiểm tra Actions.
 
 ## Bảo mật và giới hạn
 
