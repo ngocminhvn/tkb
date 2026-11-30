@@ -101,6 +101,34 @@ class TnutRepository(
      * never suppress the exam request, and neither may wipe the other's SQLite
      * cache. Both run concurrently, but each uses its own transactional write.
      */
+    override suspend fun refreshSemesterCatalog(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val body = """{"filter":{"is_tieng_anh":null},"additional":{"paging":{"limit":100,"page":1},"ordering":[{"name":"hoc_ky","order_type":1}]}}"""
+            val response = api.semesters(body.toRequestBody(jsonMediaType)).use {
+                org.json.JSONObject(it.string())
+            }
+            check(response.optInt("code") == 200) { "Không đọc được danh sách học kỳ." }
+            val rows = response.optJSONObject("data")?.optJSONArray("ds_hoc_ky")
+                ?: error("Portal không trả danh sách học kỳ.")
+            val windows = com.sv.tnu.data.SemesterSelection.decode(rows.toString())
+            check(windows.isNotEmpty()) { "Danh sách học kỳ chưa có ngày hợp lệ." }
+            // Keep only the metadata needed offline, never the full API response.
+            val normalized = org.json.JSONArray()
+            windows.forEach { term ->
+                normalized.put(org.json.JSONObject()
+                    .put("hoc_ky", term.code)
+                    .put("ngay_bat_dau_hk", term.start)
+                    .put("ngay_ket_thuc_hk", term.end))
+            }
+            authStore.semesterCatalog = normalized.toString()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun refresh(hocKy: Int): Result<Unit> = coroutineScope {
         _lastSyncWarning.value = null
         val examSync = async {
@@ -122,7 +150,6 @@ class TnutRepository(
                 dao.commitPortalTimetable(hocKy, todayYmd, raw)
             }
             TimetableWidgetProvider.updateAll(context)
-            authStore.hocKy = hocKy
             authStore.lastSyncTime = System.currentTimeMillis()
             if (authStore.avatarPath.isNullOrBlank() &&
                 !authStore.username.isNullOrBlank()) {
@@ -147,7 +174,6 @@ class TnutRepository(
             _lastSyncWarning.value = error.message ?: error.javaClass.simpleName
         }
         if (examResult.isSuccess && timetableResult.isFailure) {
-            authStore.hocKy = hocKy
             authStore.lastSyncTime = System.currentTimeMillis()
             TimetableWidgetProvider.updateAll(context)
         }

@@ -112,6 +112,7 @@ fun SettingsScreen(
     val refreshing by timetableViewModel.refreshing.collectAsState()
     val lastSyncTime by timetableViewModel.lastSyncTime.collectAsState()
     val avatarPath by repository.avatarPath.collectAsState()
+    val activeSemesters by timetableViewModel.activeSemesters.collectAsState()
     val exams by timetableViewModel.allExams.collectAsState()
     val showExamsOnHome by timetableViewModel.showExamsOnHome.collectAsState()
     val isDarkMode by authStore.isDarkModeFlow.collectAsState()
@@ -396,7 +397,7 @@ fun SettingsScreen(
                             StatItem(
                                 modifier = Modifier.weight(1f),
                                 label = "Học kỳ",
-                                value = "${timetableViewModel.hocKy}",
+                                value = activeSemesters.joinToString(" // "),
                             )
                         }
                     }
@@ -684,7 +685,7 @@ fun SettingsScreen(
                 containerColor = if (isDark) Color(0xFF19212E) else Color.White,
                 title = {
                     Text(
-                        text = "Lịch thi học kỳ ${timetableViewModel.hocKy}",
+                        text = "Lịch thi học kỳ ${activeSemesters.joinToString(" // ")}",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     )
                 },

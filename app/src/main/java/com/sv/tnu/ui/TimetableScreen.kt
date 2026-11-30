@@ -189,7 +189,40 @@ class TimetableViewModel(
     private val repository: SchoolRepository,
     private val authStore: AuthStore,
 ) : ViewModel() {
-    val hocKy: Int = authStore.hocKy.takeIf { it != 0 } ?: repository.defaultHocKy
+    private val _activeSemesters = MutableStateFlow(authStore.activeSemesters(authStore.hocKy.takeIf { it != 0 } ?: repository.defaultHocKy))
+    val activeSemesters: StateFlow<List<Int>> = _activeSemesters.asStateFlow()
+    val hocKy: Int get() = _activeSemesters.value.first()
+    private val _showNextSemesterEarly = MutableStateFlow(authStore.showNextSemesterEarly)
+    val showNextSemesterEarly: StateFlow<Boolean> = _showNextSemesterEarly.asStateFlow()
+
+    private fun updateActiveSemesters(): Boolean {
+        val next = authStore.activeSemesters(hocKy)
+        authStore.hocKy = next.first()
+        if (next == _activeSemesters.value) return false
+        _justSyncedCache.value = null
+        _selectedWeek.value = null
+        _activeSemesters.value = next
+        return true
+    }
+
+    fun setShowNextSemesterEarly(enabled: Boolean) {
+        if (_refreshing.value) return
+        authStore.showNextSemesterEarly = enabled
+        _showNextSemesterEarly.value = enabled
+        updateActiveSemesters()
+        refresh()
+    }
+
+    private suspend fun combinedCache(terms: List<Int>): CachedTimetable =
+        com.sv.tnu.data.SemesterSelection.merge(terms.map { repository.cachedTimetable(it) })
+
+    private fun combinedTimetableFlow(terms: List<Int>): kotlinx.coroutines.flow.Flow<CachedTimetable> =
+        combine(terms.map { repository.cachedTimetableFlow(it) }) { snapshots ->
+            com.sv.tnu.data.SemesterSelection.merge(snapshots.toList())
+        }
+
+    private fun combinedExamFlow(terms: List<Int>): kotlinx.coroutines.flow.Flow<List<ExamEntity>> =
+        combine(terms.map { repository.examsFlow(it) }) { rows -> rows.flatMap { it } }
     val avatarPath: StateFlow<String?> = repository.avatarPath
     val studentName: StateFlow<String?> = repository.studentName
     val studentId: String = authStore.username.orEmpty()
@@ -253,7 +286,7 @@ class TimetableViewModel(
     // Start a coherent offline read on IO; seed the first frame immediately.
     private val initialSnapshot: TimetableSnapshot? = runCatching {
         runBlocking(Dispatchers.IO) {
-            val cache = repository.cachedTimetable(hocKy)
+            val cache = combinedCache(_activeSemesters.value)
             buildSnapshot(cache.weeks, cache.lessons, null, _todayYmd.value)
         }
     }.getOrElse { cause ->
@@ -262,7 +295,7 @@ class TimetableViewModel(
     }
 
     val timetable: StateFlow<TimetableSnapshot?> = combine(
-        repository.cachedTimetableFlow(hocKy),
+        _activeSemesters.flatMapLatest { combinedTimetableFlow(it) },
         _selectedWeek,
         _todayYmd,
         _justSyncedCache,
@@ -300,18 +333,18 @@ class TimetableViewModel(
     val showExamsOnHome: StateFlow<Boolean> = _showExamsOnHome.asStateFlow()
 
     private val initialExams: List<ExamEntity> = runCatching {
-        runBlocking(Dispatchers.IO) { repository.cachedExams(hocKy) }
+        runBlocking(Dispatchers.IO) { _activeSemesters.value.flatMap { repository.cachedExams(it) } }
     }.getOrDefault(emptyList())
 
     /** Lịch thi hiển thị ở trang chủ: nếu tắt thì không load để tối ưu bộ nhớ & truy vấn. */
     val exams: StateFlow<List<ExamEntity>> = _showExamsOnHome
         .flatMapLatest { show ->
             if (!show) kotlinx.coroutines.flow.flowOf(emptyList())
-            else repository.examsFlow(hocKy)
+            else _activeSemesters.flatMapLatest { combinedExamFlow(it) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialExams)
 
     /** Dùng riêng cho dialog xem toàn bộ lịch thi ở Settings. */
-    val allExams: StateFlow<List<ExamEntity>> = repository.examsFlow(hocKy)
+    val allExams: StateFlow<List<ExamEntity>> = _activeSemesters.flatMapLatest { combinedExamFlow(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val lessonNotes: StateFlow<Map<String, String>> = repository.lessonNotesFlow()
@@ -375,9 +408,12 @@ class TimetableViewModel(
                 // If timetable sync is already fetching exams, wait until it
                 // finishes, then fetch once with a visible success/error state.
                 _refreshing.first { isRefreshing -> !isRefreshing }
-                repository.fetchAndSaveExams(hocKy).onFailure { cause ->
-                    _examSyncError.value = cause.message ?: "Không đọc được lịch thi từ portal."
+                val errors = _activeSemesters.value.mapNotNull { term ->
+                    repository.fetchAndSaveExams(term).exceptionOrNull()?.let { cause ->
+                        "HK $term: ${cause.message ?: "Không đọc được lịch thi từ portal."}"
+                    }
                 }
+                _examSyncError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -404,6 +440,7 @@ class TimetableViewModel(
         if (_todayYmd.value != actualToday) {
             _todayYmd.value = actualToday
             _selectedWeek.value = null // Follow the new current week at midnight.
+            if (updateActiveSemesters()) refresh(showDialog = false)
         }
     }
 
@@ -420,11 +457,29 @@ class TimetableViewModel(
             try {
                 cacheReadyJob.join()
                 _error.value = null
-                repository.refresh(hocKy)
+                val catalog = repository.refreshSemesterCatalog()
+                catalog.onFailure { Log.w("TimetableViewModel", "Keeping cached semester catalog", it) }
+                updateActiveSemesters()
+                val terms = _activeSemesters.value
+                val warnings = mutableListOf<String>()
+                if (catalog.isFailure && authStore.semesterCatalog == "[]") {
+                    warnings.add("Chưa xác minh được danh sách học kỳ từ portal.")
+                }
+                var primaryResult: Result<Unit> = Result.success(Unit)
+                for ((index, term) in terms.withIndex()) {
+                    val result = repository.refresh(term)
+                    if (index == 0) primaryResult = result
+                    else result.exceptionOrNull()?.let {
+                        warnings.add("HK $term: ${it.message ?: "Chưa tải được lịch."}")
+                    }
+                    repository.lastSyncWarning.value?.let { warnings.add("HK $term: $it") }
+                }
+                val warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                primaryResult
                     .onSuccess {
                         // Preserve the working first-login UI remount from version 319.
                         try {
-                            val committed = repository.cachedTimetable(hocKy)
+                            val committed = combinedCache(terms)
                             _justSyncedCache.value = committed
                             if (shouldRecreateTimetableAfterFirstSync(
                                     hadCachedWeeksAtLaunch = !initialSnapshot?.weeks.isNullOrEmpty(),
@@ -442,7 +497,7 @@ class TimetableViewModel(
                             Log.w("TimetableViewModel", "Could not read just-synced timetable", e)
                         }
                         _lastSyncTime.value = authStore.lastSyncTime
-                        if (showDialog) _syncStatus.value = if (repository.lastSyncWarning.value != null) TimetableSyncStatus.Success(repository.lastSyncWarning.value) else null
+                        if (showDialog) _syncStatus.value = if (warning != null) TimetableSyncStatus.Success(warning) else null
                     }
                     .onFailure { cause ->
                         val issue = if (cause is retrofit2.HttpException && cause.code() == 401) {
@@ -450,7 +505,7 @@ class TimetableViewModel(
                         } else {
                             describeTimetableSyncError(cause)
                         }
-                        reportSyncFailure(issue, repository.lastSyncWarning.value, showDialog)
+                        reportSyncFailure(issue, warning, showDialog)
                     }
             } catch (e: CancellationException) {
                 throw e
@@ -559,6 +614,29 @@ fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val activeSemesters by viewModel.activeSemesters.collectAsState()
+    val showNextEarly by viewModel.showNextSemesterEarly.collectAsState()
+    var showSemesterOptions by remember { mutableStateOf(false) }
+    if (showSemesterOptions) {
+        AlertDialog(
+            onDismissRequest = { showSemesterOptions = false },
+            title = { Text("Hiển thị học kỳ") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showSemesterOptions = false
+                        viewModel.setShowNextSemesterEarly(false)
+                    }) { Text(if (!showNextEarly) "✓ Tự động (còn 5 ngày)" else "Tự động (còn 5 ngày)") }
+                    TextButton(onClick = {
+                        showSemesterOptions = false
+                        viewModel.setShowNextSemesterEarly(true)
+                    }) { Text(if (showNextEarly) "✓ Hiện cả hai học kỳ" else "Hiện cả hai học kỳ") }
+                    Text("Lịch học và lịch thi của các kỳ được gộp theo ngày. Học kỳ sau chỉ hiện khi portal đã công bố.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
+        )
+    }
     val timetable by viewModel.timetable.collectAsState()
     val weeks = timetable?.weeks.orEmpty()
     val avatarPath by viewModel.avatarPath.collectAsState()
@@ -709,7 +787,7 @@ fun TimetableScreen(
                     val item = dayItems.getOrNull(index)
                     val itemKey = when (item) {
                         null -> "empty-$date"
-                        is ScheduleItem.Lesson -> "$date-lesson-${item.lesson.idTkb}"
+                        is ScheduleItem.Lesson -> "$date-lesson-${item.lesson.hocKy}-${item.lesson.idTkb}"
                         is ScheduleItem.Exam -> "$date-exam-${item.exam.id}-$index"
                     }
                     add(TimetableListRow(date, item, row == first, row + 1 == end, rail, itemKey))
@@ -858,7 +936,8 @@ fun TimetableScreen(
                         maxLines = 1,
                     )
                     Text(
-                        text = "Học kỳ ${viewModel.hocKy}",
+                        text = "Học kỳ ${activeSemesters.joinToString(" // ")} ▾",
+                        modifier = Modifier.clickable(enabled = !refreshing) { showSemesterOptions = true },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     )

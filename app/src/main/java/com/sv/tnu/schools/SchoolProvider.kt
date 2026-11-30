@@ -40,6 +40,7 @@ interface SchoolRepository {
     suspend fun cachedPeriods(): List<PeriodEntity> = emptyList()
     suspend fun cachedExams(hocKy: Int): List<ExamEntity> = emptyList()
     suspend fun saveLessonNote(lessonId: String, note: String)
+    suspend fun refreshSemesterCatalog(): Result<Unit> = Result.success(Unit)
     suspend fun refresh(hocKy: Int): Result<Unit>
     suspend fun prepareOfflineCache(hocKy: Int)
     suspend fun fetchAndSaveAvatar(studentId: String): Result<String?>

@@ -125,6 +125,8 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 ### C. Đồng bộ lịch học/lịch thi
 
+- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser`, giữ metadata ngày/kỳ trong AuthStore khi offline. `SemesterSelection` chọn kỳ theo ngày Việt Nam, tự thêm kỳ kế tiếp từ 5 ngày trước ngày kết thúc hoặc khi người dùng chọn hiện sớm. ViewModel đồng bộ riêng từng kỳ rồi ghép snapshot tuần theo ngày; không ghi đè kỳ chính bằng mã kỳ phụ. Không hard-code ngày kết thúc hay mã kỳ kế tiếp.
+
 `TimetableViewModel.refresh` → `SchoolRepository.refresh` → `TnutRepository.refresh`:
 - Tải **bytes gốc** của API lịch học (bộ lọc học kỳ; chưa xác minh server hỗ trợ từ ngày) → `RustPortalCore.mapTimetable` nhận `fromYmd` theo giờ Việt Nam → `rust-core/src/portal.rs` parse/validate dữ liệu nguồn, lọc tuần có ngày kết thúc từ hôm nay và buổi học có ngày từ hôm nay → encode nhị phân `TKB1` → Kotlin decode thành `PeriodEntity/WeekEntity/LessonEntity` → `TkbDao.replaceTimetable` transaction. Định dạng nhị phân TKB1T chỉ chứa các bảng giờ, tuần và buổi học; các trường thống kê tuần cũ và đồng bộ bù thống kê đã được loại bỏ.
 - Đồng bộ lịch thi được kích hoạt độc lập/concurrently; từng loại lịch thi (giữa kỳ/cuối kỳ) tải phân trang; Rust parse, validate, loại trùng → `TkbDao.replaceExamsByType`. Một endpoint lỗi không được xóa lịch loại còn lại.

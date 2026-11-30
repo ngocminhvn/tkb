@@ -48,6 +48,17 @@ class AuthStore(context: Context) {
         get() = prefs.getInt(KEY_HOC_KY, 0)
         set(value) = prefs.edit().putInt(KEY_HOC_KY, value).apply()
 
+    var semesterCatalog: String
+        get() = prefs.getString("semester_catalog", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("semester_catalog", value).apply()
+
+    var showNextSemesterEarly: Boolean
+        get() = prefs.getBoolean("show_next_semester_early", false)
+        set(value) = prefs.edit().putBoolean("show_next_semester_early", value).apply()
+
+    fun activeSemesters(fallback: Int, today: String = com.sv.tnu.rust.RustScheduleCore.todayVietnamYmd()): List<Int> =
+        SemesterSelection.active(SemesterSelection.decode(semesterCatalog), today, fallback, showNextSemesterEarly)
+
     var lastSyncTime: Long
         get() = prefs.getLong(KEY_LAST_SYNC_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC_TIME, value).apply()
@@ -125,6 +136,8 @@ class AuthStore(context: Context) {
             studentName = null
             avatarPath = null
             lastProfileCheck = 0L
+            semesterCatalog = "[]"
+            hocKy = 0
         }
         prefs.edit()
             .putString(KEY_USERNAME, username)

@@ -27,6 +27,9 @@ interface TnutApi {
         @Field("refresh_token") refreshToken: String,
     ): ResponseBody
 
+    @POST("sch/w-locdshockytkbuser")
+    suspend fun semesters(@Body body: RequestBody): ResponseBody
+
     @POST("sch/w-locdstkbtuanusertheohocky")
     suspend fun weeklyTimetable(
         @Body body: RequestBody,
