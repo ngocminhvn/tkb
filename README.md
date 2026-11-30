@@ -7,7 +7,7 @@ Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (ch�
 Ứng dụng Android mã nguồn mở để xem **thời khóa biểu, lịch thi và ghi chú môn học** cho sinh viên Đại học Kỹ thuật Công nghiệp Thái Nguyên (TNUT).
 
 - Lấy dữ liệu theo phiên đăng nhập **trực tiếp** từ [portal.tnut.edu.vn](https://portal.tnut.edu.vn), không qua API/máy chủ trung gian do dự án vận hành.
-- TKB tự đọc danh sách học kỳ TNUT khi đồng bộ; còn 5 ngày tới ngày kết thúc kỳ hiện tại thì gộp lịch học và lịch thi của kỳ kế tiếp nếu portal đã công bố. Chạm dòng Học kỳ để chọn hiện cả hai sớm hoặc trở về tự động. Dữ liệu mỗi kỳ lưu riêng, dùng ngày lịch thực tế để ghép tuần.
+- TKB tự lấy danh sách học kỳ TNUT và đồng bộ toàn bộ các kỳ được trả về, không giới hạn số kỳ hay mốc 5 ngày. Mặc định Tất cả; chạm dòng Học kỳ để chọn một hoặc nhiều kỳ chỉ để lọc hiển thị. Lịch rỗng hợp lệ không cảnh báo hoặc xóa cache. Timeline vẫn bắt đầu từ hôm nay.
 - Lịch thi chưa công bố (API trả thành công nhưng rỗng) không tạo cảnh báo đồng bộ; giữ nguyên lịch thi đã lưu. Chỉ cảnh báo lỗi mạng, HTTP, dữ liệu hoặc ghi cache thực sự.
 - Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Cài đặt hiển thị nhận diện tài khoản SV TNUT, số buổi thi đã lưu và học kỳ hiện tại.
 - Giao diện **Kotlin + Jetpack Compose (Material 3 Expressive 1.5)**, chuyển tab một composition với fade không nảy, tab kính chỉ có một chuyển động, vuốt ngang trên nội dung cả ba tab để chuyển liền kề giống thanh Liquid Glass; bỏ vuốt đổi ngày trên timeline, ngày tròn 36dp, các hàng thao tác đồng bộ tối thiểu 88dp và Liquid Glass giữ nguyên; nghiệp vụ lịch, giao thức dữ liệu TNUT và xử lý gói cập nhật chạy bằng **Rust** qua JNI.

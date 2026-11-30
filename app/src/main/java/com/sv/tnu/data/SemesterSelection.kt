@@ -16,20 +16,26 @@ object SemesterSelection {
             val code = row.optInt("hoc_ky")
             val start = RustScheduleCore.normalizeDate(row.optString("ngay_bat_dau_hk"))
             val end = RustScheduleCore.normalizeDate(row.optString("ngay_ket_thuc_hk"))
-            if (code <= 0 || !isoDate.matches(start) || !isoDate.matches(end) || start > end)
-                null else SemesterWindow(code, start, end)
-        }.distinctBy { it.code }.sortedBy { it.start }
+            if (code <= 0) null else SemesterWindow(
+                code,
+                start.takeIf { isoDate.matches(it) }.orEmpty(),
+                end.takeIf { isoDate.matches(it) }.orEmpty(),
+            )
+        }.distinctBy { it.code }.sortedBy { it.code }
     }.getOrDefault(emptyList())
 
-    fun active(windows: List<SemesterWindow>, today: String, fallback: Int, showNextEarly: Boolean): List<Int> {
-        if (windows.isEmpty()) return listOf(fallback)
-        val current = windows.lastOrNull { it.start <= today } ?: windows.first()
-        val next = windows.firstOrNull { it.start > current.start }
-        val cutoff = RustScheduleCore.addCalendarDays(current.end, -5) ?: current.end
-        return if (next != null && (showNextEarly || today >= cutoff))
-            listOf(current.code, next.code)
-        else listOf(current.code)
-    }
+    fun available(windows: List<SemesterWindow>, fallback: Int): List<Int> =
+        windows.map { it.code }.ifEmpty { listOf(fallback) }
+
+    fun current(windows: List<SemesterWindow>, today: String, fallback: Int): Int =
+        windows.filter { it.start.isNotEmpty() && it.start <= today }
+            .maxByOrNull { it.start }?.code
+            ?: windows.firstOrNull { it.code == fallback }?.code
+            ?: windows.firstOrNull()?.code ?: fallback
+
+    /** An empty selection means all terms, including newly discovered terms. */
+    fun visible(available: List<Int>, selected: Set<Int>): List<Int> =
+        available.filter { it in selected }.ifEmpty { available }
 
     /** The portal restarts week numbers each term. Use date-based IDs only
      * for the combined UI snapshot; persisted week and lesson IDs stay intact. */
@@ -42,7 +48,13 @@ object SemesterSelection {
         }
         val mergedWeeks = weeks.mapNotNull { week ->
             ids[week.hocKy to week.tuanHocKy]?.let { week.copy(tuanHocKy = it) }
-        }.distinctBy { it.tuanHocKy }.sortedBy { it.tuanHocKy }
+        }.groupBy { it.tuanHocKy }.values.map { sameWeek ->
+            val first = sameWeek.first()
+            first.copy(
+                ngayBatDau = sameWeek.minOf { RustScheduleCore.normalizeDate(it.ngayBatDau) },
+                ngayKetThuc = sameWeek.maxOf { RustScheduleCore.normalizeDate(it.ngayKetThuc) },
+            )
+        }.sortedBy { it.tuanHocKy }
         val lessons = snapshots.flatMap { it.lessons }.map { lesson ->
             ids[lesson.hocKy to lesson.tuanHocKy]?.let { lesson.copy(tuanHocKy = it) } ?: lesson
         }

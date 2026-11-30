@@ -103,15 +103,27 @@ class TnutRepository(
      */
     override suspend fun refreshSemesterCatalog(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val body = """{"filter":{"is_tieng_anh":null},"additional":{"paging":{"limit":100,"page":1},"ordering":[{"name":"hoc_ky","order_type":1}]}}"""
-            val response = api.semesters(body.toRequestBody(jsonMediaType)).use {
-                org.json.JSONObject(it.string())
+            val collected = linkedMapOf<Int, com.sv.tnu.data.SemesterWindow>()
+            var page = 1
+            while (true) {
+                val body = """{"filter":{"is_tieng_anh":null},"additional":{"paging":{"limit":100,"page":$page},"ordering":[{"name":"hoc_ky","order_type":1}]}}"""
+                val response = api.semesters(body.toRequestBody(jsonMediaType)).use {
+                    org.json.JSONObject(it.string())
+                }
+                check(response.optInt("code") == 200) { "Không đọc được danh sách học kỳ." }
+                val data = response.optJSONObject("data") ?: error("Portal không trả danh sách học kỳ.")
+                val rows = data.optJSONArray("ds_hoc_ky") ?: error("Portal không trả danh sách học kỳ.")
+                val decoded = com.sv.tnu.data.SemesterSelection.decode(rows.toString())
+                check(rows.length() == 0 || decoded.isNotEmpty()) { "Danh sách học kỳ không hợp lệ." }
+                val before = collected.size
+                decoded.forEach { collected[it.code] = it }
+                val totalPages = data.optInt("total_pages", 0)
+                if (totalPages > 0 && page >= totalPages || totalPages <= 0 && rows.length() < 100) break
+                check(collected.size > before) { "Portal lặp trang danh sách học kỳ." }
+                page++
             }
-            check(response.optInt("code") == 200) { "Không đọc được danh sách học kỳ." }
-            val rows = response.optJSONObject("data")?.optJSONArray("ds_hoc_ky")
-                ?: error("Portal không trả danh sách học kỳ.")
-            val windows = com.sv.tnu.data.SemesterSelection.decode(rows.toString())
-            check(windows.isNotEmpty()) { "Danh sách học kỳ chưa có ngày hợp lệ." }
+            val windows = collected.values
+            check(windows.isNotEmpty()) { "Portal chưa trả mã học kỳ." }
             // Keep only the metadata needed offline, never the full API response.
             val normalized = org.json.JSONArray()
             windows.forEach { term ->
@@ -180,7 +192,11 @@ class TnutRepository(
             authStore.lastSyncTime = System.currentTimeMillis()
             TimetableWidgetProvider.updateAll(context)
         }
-        if (examsCommitted && timetableResult.exceptionOrNull()?.message?.contains("lịch học rỗng") == true) {
+        // Rust rejects valid empty schedules before any cache replacement.
+        // Treat only that specific outcome as a normal unpublished timetable.
+        val cause = timetableResult.exceptionOrNull()
+        if (cause is IllegalStateException &&
+            cause.message?.startsWith("Portal trả lịch học rỗng (học kỳ $hocKy).") == true) {
             Result.success(Unit)
         } else {
             timetableResult

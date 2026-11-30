@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -189,15 +190,25 @@ class TimetableViewModel(
     private val repository: SchoolRepository,
     private val authStore: AuthStore,
 ) : ViewModel() {
-    private val _activeSemesters = MutableStateFlow(authStore.activeSemesters(authStore.hocKy.takeIf { it != 0 } ?: repository.defaultHocKy))
+    private val fallbackSemester = authStore.hocKy.takeIf { it != 0 } ?: repository.defaultHocKy
+    private val _availableSemesters = MutableStateFlow(authStore.availableSemesters(fallbackSemester))
+    val availableSemesters: StateFlow<List<Int>> = _availableSemesters.asStateFlow()
+    private val _selectedSemesters = MutableStateFlow(authStore.selectedSemesters.intersect(_availableSemesters.value.toSet()))
+    val selectedSemesters: StateFlow<Set<Int>> = _selectedSemesters.asStateFlow()
+    private val _activeSemesters = MutableStateFlow(
+        com.sv.tnu.data.SemesterSelection.visible(_availableSemesters.value, _selectedSemesters.value),
+    )
     val activeSemesters: StateFlow<List<Int>> = _activeSemesters.asStateFlow()
-    val hocKy: Int get() = _activeSemesters.value.first()
-    private val _showNextSemesterEarly = MutableStateFlow(authStore.showNextSemesterEarly)
-    val showNextSemesterEarly: StateFlow<Boolean> = _showNextSemesterEarly.asStateFlow()
+    val hocKy: Int get() = authStore.currentSemester(fallbackSemester)
 
     private fun updateActiveSemesters(): Boolean {
-        val next = authStore.activeSemesters(hocKy)
-        authStore.hocKy = next.first()
+        val nextAvailable = authStore.availableSemesters(fallbackSemester)
+        val nextSelected = _selectedSemesters.value.intersect(nextAvailable.toSet())
+        _availableSemesters.value = nextAvailable
+        _selectedSemesters.value = nextSelected
+        authStore.selectedSemesters = nextSelected
+        authStore.hocKy = hocKy
+        val next = com.sv.tnu.data.SemesterSelection.visible(nextAvailable, nextSelected)
         if (next == _activeSemesters.value) return false
         _justSyncedCache.value = null
         _selectedWeek.value = null
@@ -205,12 +216,11 @@ class TimetableViewModel(
         return true
     }
 
-    fun setShowNextSemesterEarly(enabled: Boolean) {
+    fun setSelectedSemesters(selected: Set<Int>) {
         if (_refreshing.value) return
-        authStore.showNextSemesterEarly = enabled
-        _showNextSemesterEarly.value = enabled
+        val valid = selected.intersect(_availableSemesters.value.toSet())
+        _selectedSemesters.value = if (valid.size == _availableSemesters.value.size) emptySet() else valid
         updateActiveSemesters()
-        refresh()
     }
 
     private suspend fun combinedCache(terms: List<Int>): CachedTimetable =
@@ -301,7 +311,8 @@ class TimetableViewModel(
         _justSyncedCache,
     ) { observed, manual, today, justSynced ->
         val cache = preferJustSyncedCache(observed.weeks, observed.lessons, justSynced)
-        buildSnapshot(cache.weeks, cache.lessons, manual, today)
+        val visible = _activeSemesters.value.toSet()
+        buildSnapshot(cache.weeks.filter { it.hocKy in visible }, cache.lessons.filter { it.hocKy in visible }, manual, today)
     }.flowOn(Dispatchers.Default)
         // Room's replaceTimetable() is transactional. Never pin a previous
         // semester forever when the DB legitimately becomes empty.
@@ -408,7 +419,7 @@ class TimetableViewModel(
                 // If timetable sync is already fetching exams, wait until it
                 // finishes, then fetch once with a visible success/error state.
                 _refreshing.first { isRefreshing -> !isRefreshing }
-                val errors = _activeSemesters.value.mapNotNull { term ->
+                val errors = _availableSemesters.value.mapNotNull { term ->
                     repository.fetchAndSaveExams(term).exceptionOrNull()?.let { cause ->
                         "HK $term: ${cause.message ?: "Không đọc được lịch thi từ portal."}"
                     }
@@ -440,7 +451,7 @@ class TimetableViewModel(
         if (_todayYmd.value != actualToday) {
             _todayYmd.value = actualToday
             _selectedWeek.value = null // Follow the new current week at midnight.
-            if (updateActiveSemesters()) refresh(showDialog = false)
+            updateActiveSemesters()
         }
     }
 
@@ -460,26 +471,32 @@ class TimetableViewModel(
                 val catalog = repository.refreshSemesterCatalog()
                 catalog.onFailure { Log.w("TimetableViewModel", "Keeping cached semester catalog", it) }
                 updateActiveSemesters()
-                val terms = _activeSemesters.value
+                // Always sync every discovered term, irrespective of the UI filter.
+                // Current term goes last to keep the shared period table current.
+                val current = hocKy
+                val terms = _availableSemesters.value.sortedBy { it == current }
                 val warnings = mutableListOf<String>()
-                if (catalog.isFailure && authStore.semesterCatalog == "[]") {
-                    warnings.add("Chưa xác minh được danh sách học kỳ từ portal.")
+                if (catalog.isFailure) {
+                    warnings.add("Chưa cập nhật được danh sách học kỳ; dùng danh sách đã lưu.")
                 }
-                var primaryResult: Result<Unit> = Result.success(Unit)
-                for ((index, term) in terms.withIndex()) {
+                val failures = mutableListOf<Throwable>()
+                var succeeded = false
+                for (term in terms) {
                     val result = repository.refresh(term)
-                    if (index == 0) primaryResult = result
+                    if (result.isSuccess) succeeded = true
                     else result.exceptionOrNull()?.let {
+                        failures.add(it)
                         warnings.add("HK $term: ${it.message ?: "Chưa tải được lịch."}")
                     }
                     repository.lastSyncWarning.value?.let { warnings.add("HK $term: $it") }
                 }
                 val warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                primaryResult
+                val overall = if (!succeeded && failures.isNotEmpty()) Result.failure<Unit>(failures.first()) else Result.success(Unit)
+                overall
                     .onSuccess {
                         // Preserve the working first-login UI remount from version 319.
                         try {
-                            val committed = combinedCache(terms)
+                            val committed = combinedCache(_activeSemesters.value)
                             _justSyncedCache.value = committed
                             if (shouldRecreateTimetableAfterFirstSync(
                                     hadCachedWeeksAtLaunch = !initialSnapshot?.weeks.isNullOrEmpty(),
@@ -614,27 +631,54 @@ fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val activeSemesters by viewModel.activeSemesters.collectAsState()
-    val showNextEarly by viewModel.showNextSemesterEarly.collectAsState()
+    val availableSemesters by viewModel.availableSemesters.collectAsState()
+    val selectedSemesters by viewModel.selectedSemesters.collectAsState()
     var showSemesterOptions by remember { mutableStateOf(false) }
+    var draftSemesters by remember { mutableStateOf<Set<Int>>(emptySet()) }
     if (showSemesterOptions) {
         AlertDialog(
             onDismissRequest = { showSemesterOptions = false },
             title = { Text("Hiển thị học kỳ") },
             text = {
                 Column {
-                    TextButton(onClick = {
-                        showSemesterOptions = false
-                        viewModel.setShowNextSemesterEarly(false)
-                    }) { Text(if (!showNextEarly) "✓ Tự động (còn 5 ngày)" else "Tự động (còn 5 ngày)") }
-                    TextButton(onClick = {
-                        showSemesterOptions = false
-                        viewModel.setShowNextSemesterEarly(true)
-                    }) { Text(if (showNextEarly) "✓ Hiện cả hai học kỳ" else "Hiện cả hai học kỳ") }
-                    Text("Lịch học và lịch thi của các kỳ được gộp theo ngày. Học kỳ sau chỉ hiện khi portal đã công bố.")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { draftSemesters = emptySet() },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = draftSemesters.isEmpty(),
+                            onClick = { draftSemesters = emptySet() },
+                        )
+                        Text("Tất cả")
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                        items(availableSemesters, key = { it }) { term ->
+                            val checked = term in draftSemesters
+                            val toggle = {
+                                draftSemesters = if (checked) draftSemesters - term else draftSemesters + term
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { toggle() },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = { toggle() })
+                                Text("Học kỳ $term")
+                            }
+                        }
+                    }
+                    Text(
+                        "Chỉ lọc lịch đang hiển thị. App vẫn tự đồng bộ tất cả học kỳ.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             },
-            confirmButton = { TextButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setSelectedSemesters(draftSemesters)
+                    showSemesterOptions = false
+                }) { Text("Áp dụng") }
+            },
+            dismissButton = { TextButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
         )
     }
     val timetable by viewModel.timetable.collectAsState()
@@ -936,8 +980,14 @@ fun TimetableScreen(
                         maxLines = 1,
                     )
                     Text(
-                        text = "Học kỳ ${activeSemesters.joinToString(" // ")} ▾",
-                        modifier = Modifier.clickable(enabled = !refreshing) { showSemesterOptions = true },
+                        text = if (selectedSemesters.isEmpty()) "Học kỳ: Tất cả ▾"
+                            else "Học kỳ ${selectedSemesters.sorted().joinToString(" // ")} ▾",
+                        modifier = Modifier.clickable(enabled = !refreshing) {
+                            draftSemesters = selectedSemesters
+                            showSemesterOptions = true
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     )

@@ -125,9 +125,9 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 ### C. Đồng bộ lịch học/lịch thi
 
-- Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới được dùng cho fallback lịch học rỗng. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
+- Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới cập nhật thời điểm thành công nếu lịch học chưa tải được; lịch học rỗng hợp lệ không tạo cảnh báo. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
 
-- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser`, giữ metadata ngày/kỳ trong AuthStore khi offline. `SemesterSelection` chọn kỳ theo ngày Việt Nam, tự thêm kỳ kế tiếp từ 5 ngày trước ngày kết thúc hoặc khi người dùng chọn hiện sớm. ViewModel đồng bộ riêng từng kỳ rồi ghép snapshot tuần theo ngày; không ghi đè kỳ chính bằng mã kỳ phụ. Không hard-code ngày kết thúc hay mã kỳ kế tiếp.
+- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser` theo trang, giữ metadata trong AuthStore khi offline. Đồng bộ mọi kỳ portal trả về, không giới hạn số kỳ; kỳ chính đồng bộ cuối để giữ bảng tiết chung. `SemesterSelection` ghép snapshot theo ngày; mặc định Tất cả, lựa chọn một/nhiều kỳ chỉ lọc UI và không giới hạn đồng bộ. Kỳ rỗng hợp lệ không xóa cache; reminder đọc mọi kỳ theo ngày.
 
 `TimetableViewModel.refresh` → `SchoolRepository.refresh` → `TnutRepository.refresh`:
 - Tải **bytes gốc** của API lịch học (bộ lọc học kỳ; chưa xác minh server hỗ trợ từ ngày) → `RustPortalCore.mapTimetable` nhận `fromYmd` theo giờ Việt Nam → `rust-core/src/portal.rs` parse/validate dữ liệu nguồn, lọc tuần có ngày kết thúc từ hôm nay và buổi học có ngày từ hôm nay → encode nhị phân `TKB1` → Kotlin decode thành `PeriodEntity/WeekEntity/LessonEntity` → `TkbDao.replaceTimetable` transaction. Định dạng nhị phân TKB1T chỉ chứa các bảng giờ, tuần và buổi học; các trường thống kê tuần cũ và đồng bộ bù thống kê đã được loại bỏ.

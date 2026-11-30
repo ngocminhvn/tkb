@@ -104,7 +104,8 @@ object ScheduleReminders {
 
         val isTomorrow = kind == ACTION_TOMORROW
         val todayYmd = RustScheduleCore.localTodayYmd()
-        val semester = store.hocKy.takeIf { it != 0 } ?: return
+        // Reminders use all locally cached terms, not the screen filter.
+        val semester = 0
         val dbPath = context.applicationContext.getDatabasePath("tkb.db").absolutePath
 
         val reminder = RustScheduleCore.buildReminderNotification(

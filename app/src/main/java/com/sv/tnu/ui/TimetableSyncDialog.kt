@@ -123,9 +123,9 @@ fun TimetableSyncDialog(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else if (warning != null) {
-                    Text("Lịch học đã được đồng bộ và lưu vào máy.")
+                    Text("Dữ liệu đồng bộ thành công đã được lưu vào máy.")
                     Text(
-                        "Lịch thi chưa đồng bộ đầy đủ: $warning",
+                        "Một số dữ liệu chưa đồng bộ đầy đủ: $warning",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                     )

@@ -26,8 +26,10 @@ pub fn build_reminder_notification(
     };
 
     let db = Database::open(db_path).map_err(|e| format!("Lỗi mở tkb.db: {e}"))?;
-    let lessons = db.reminder_lessons_on(semester, &target).map_err(|e| format!("Lỗi đọc lessons: {e}"))?;
-    let exams = db.reminder_exams_on(semester, &target).map_err(|e| format!("Lỗi đọc exams: {e}"))?;
+    let lessons = if semester == 0 { db.lessons_on(&target) } else { db.reminder_lessons_on(semester, &target) }
+        .map_err(|e| format!("Lỗi đọc lessons: {e}"))?;
+    let exams = if semester == 0 { db.exams_on(&target) } else { db.reminder_exams_on(semester, &target) }
+        .map_err(|e| format!("Lỗi đọc exams: {e}"))?;
     let periods = db.periods().map_err(|e| format!("Lỗi đọc periods: {e}"))?;
 
     let mut contents: Vec<(String, String)> = Vec::with_capacity(lessons.len() + exams.len());

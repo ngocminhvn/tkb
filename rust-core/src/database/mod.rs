@@ -260,8 +260,12 @@ impl Database {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute("DELETE FROM lessons WHERE hocKy=?1", [semester])?;
         tx.execute("DELETE FROM weeks WHERE hocKy=?1", [semester])?;
-        tx.execute("DELETE FROM periods", [])?;
-        insert(&tx, periods)?;
+        // Old terms can legitimately have no future lessons after filtering.
+        // Do not overwrite the shared time grid with an empty historical term.
+        if !periods.is_empty() && !lessons.is_empty() {
+            tx.execute("DELETE FROM periods", [])?;
+            insert(&tx, periods)?;
+        }
         insert(&tx, weeks)?;
         insert(&tx, lessons)?;
         tx.commit()
