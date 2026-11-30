@@ -312,6 +312,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
         private const val MAX_OFFSET = 365
 
         fun updateAll(context: Context) {
+            NextLessonWidgetProvider.requestUpdate(context)
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, TimetableWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)

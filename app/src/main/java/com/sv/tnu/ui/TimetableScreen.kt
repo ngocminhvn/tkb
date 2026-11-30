@@ -101,7 +101,6 @@ import com.sv.tnu.data.CachedSchedule
 import com.sv.tnu.data.CachedExamCount
 import com.sv.tnu.data.SemesterSelection
 import com.sv.tnu.data.SemesterWindow
-import com.sv.tnu.schools.ExamSyncResult
 import com.sv.tnu.data.ExamEntity
 import com.sv.tnu.data.LessonEntity
 import com.sv.tnu.data.PeriodEntity
@@ -118,8 +117,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,11 +235,7 @@ class TimetableViewModel(
     private val _refreshing = MutableStateFlow(false)
     // True from launch until the automatic daily sync has either started or
     // been skipped; avoids flashing "no timetable" before the first sync begins.
-    private val _awaitingSync = MutableStateFlow(
-        authStore.lastAutoSyncAttempt.let { last ->
-            RustScheduleCore.shouldAutoRefresh(System.currentTimeMillis(), last)
-        },
-    )
+    private val _awaitingSync = MutableStateFlow(lessonSyncSchedule().delayMillis(System.currentTimeMillis(), daily = true) == 0L)
     val awaitingSync: StateFlow<Boolean> = _awaitingSync.asStateFlow()
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -347,8 +340,23 @@ class TimetableViewModel(
     private val _examSyncError = MutableStateFlow<String?>(null)
     val examSyncError: StateFlow<String?> = _examSyncError.asStateFlow()
 
-    private var examOnlyBatch: Deferred<Map<Int, ExamSyncResult>>? = null
-    private var fullExamBatch: Deferred<Map<Int, ExamSyncResult>>? = null
+    private var syncJob: kotlinx.coroutines.Job? = null
+    private var manualSyncQueued = false
+    private var lessonRetryTerms: Pair<Long, Set<Int>>? = null
+    private var examRetryTypes: Pair<Long, Map<Int, Set<Boolean>>>? = null
+
+    fun cancelSyncOnLogout() {
+        syncJob?.cancel()
+    }
+
+    private fun lessonSyncSchedule(): AutoSyncSchedule {
+        val schedule = AutoSyncSchedule.decode(authStore.syncSchedule("lessons"))
+        if (schedule.startedAt != 0L) return schedule
+        val previousAttempt = authStore.lastAutoSyncAttempt
+        return if (previousAttempt in 1..authStore.lastSyncTime) AutoSyncSchedule(previousAttempt) else schedule
+    }
+
+    private fun examSyncSchedule(): AutoSyncSchedule = AutoSyncSchedule.decode(authStore.syncSchedule("exams"))
 
     private val cacheReadyJob = viewModelScope.launch {
         readSemesterScope(RustScheduleCore.todayVietnamYmd())
@@ -367,39 +375,11 @@ class TimetableViewModel(
     fun setShowExamsOnHome(enable: Boolean) {
         authStore.showExamsOnHome = enable
         _showExamsOnHome.value = enable
-        if (enable) {
-            fetchExamsOnly(force = true)
-        }
     }
 
-    fun fetchExamsOnly(force: Boolean = false) {
-        if (!RustScheduleCore.canStartExamSync(authStore.showExamsOnHome, force, _isFetchingExams.value)) return
-        _isFetchingExams.value = true
-        _examSyncError.value = null
-        val existing = fullExamBatch
-        val batch = existing ?: viewModelScope.async {
-            cacheReadyJob.join()
-            val today = RustScheduleCore.todayVietnamYmd()
-            readSemesterScope(today)
-            syncTerms.associateWith { repository.fetchAndSaveExams(it, today) }.also { results ->
-                if (results.values.any { it.changed }) repository.updateWidget()
-            }
-        }.also { examOnlyBatch = it }
-        viewModelScope.launch {
-            try {
-                val errors = batch.await().mapNotNull { (term, result) ->
-                    result.issue?.let { "HK $term: $it" }
-                }
-                _examSyncError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _examSyncError.value = e.message ?: "Không đọc được lịch thi từ portal."
-            } finally {
-                if (examOnlyBatch === batch) examOnlyBatch = null
-                _isFetchingExams.value = false
-            }
-        }
+    fun fetchExamsOnly() {
+        if (syncJob?.isActive == true || examSyncSchedule().delayMillis(System.currentTimeMillis(), daily = false) > 0) return
+        startSync(lessons = false, exams = true, manual = false)
     }
 
     fun selectWeek(week: Int) {
@@ -432,86 +412,175 @@ class TimetableViewModel(
         RustScheduleCore.moveWeek(weeks.value, current, delta)?.let { _selectedWeek.value = it }
     }
 
-    fun refresh(showDialog: Boolean = true) {
-        if (_refreshing.value) return
-        _refreshing.value = true
-        _syncStatus.value = if (showDialog) TimetableSyncStatus.Loading else null
-        val previousExams = examOnlyBatch
-        val examBatch = CompletableDeferred<Map<Int, ExamSyncResult>>()
-        fullExamBatch = examBatch
-        viewModelScope.launch {
-            val exams = mutableMapOf<Int, ExamSyncResult>()
-            var changed = false
+    fun refresh() {
+        if (!authStore.isLoggedIn) return
+        val current = syncJob
+        if (current?.isActive != true) {
+            startSync(lessons = true, exams = true, manual = true)
+        } else if (!manualSyncQueued && _syncStatus.value != TimetableSyncStatus.Loading) {
+            manualSyncQueued = true
+            viewModelScope.launch {
+                current.join()
+                manualSyncQueued = false
+                refresh()
+            }
+        }
+    }
+
+    private data class SourceResult(
+        val success: Boolean,
+        val changed: Boolean = false,
+        val warning: String? = null,
+        val failure: Throwable? = null,
+    )
+
+    private fun startSync(lessons: Boolean, exams: Boolean, manual: Boolean) {
+        _refreshing.value = lessons
+        _isFetchingExams.value = exams
+        if (exams) _examSyncError.value = null
+        if (manual) _syncStatus.value = TimetableSyncStatus.Loading
+        syncJob = viewModelScope.launch {
             try {
                 cacheReadyJob.join()
-                val reused = previousExams?.await().orEmpty()
-                _error.value = null
+                if (lessons) _error.value = null
+                val started = System.currentTimeMillis()
                 val today = RustScheduleCore.todayVietnamYmd()
-                val catalog = repository.refreshSemesterCatalog(today)
-                catalog.onFailure { Log.w("TimetableViewModel", "Keeping cached semester catalog", it) }
+                val lessonAttempt = if (lessons) lessonSyncSchedule().let {
+                    if (manual) AutoSyncSchedule(started) else it.begin(started, daily = true)
+                } else null
+                val examAttempt = if (exams) examSyncSchedule().let {
+                    if (manual) AutoSyncSchedule(started) else it.begin(started, daily = false)
+                } else null
+                if (!manual) {
+                    // Persist the reserved retry before I/O so process death is still bounded.
+                    lessonAttempt?.let { authStore.saveSyncSchedule("lessons", it.finish(started, false).encode()) }
+                    examAttempt?.let { authStore.saveSyncSchedule("exams", it.finish(started, false).encode()) }
+                }
+                val catalog = if (lessons || syncTerms.isEmpty()) repository.refreshSemesterCatalog(today) else null
+                catalog?.onFailure { Log.w("TimetableViewModel", "Keeping cached semester catalog", it) }
                 readSemesterScope(today)
                 val current = hocKy
-                val terms = syncTerms.sortedBy { it == current }
-                val warnings = mutableListOf<String>()
-                if (catalog.isFailure) {
-                    warnings.add("Chưa cập nhật được danh sách học kỳ; dùng danh sách đã lưu.")
-                }
-                val failures = mutableListOf<Throwable>()
-                var succeeded = false
-                var currentHasDatedLessons = false
-                for (term in terms) {
-                    val result = repository.refresh(term, today, term == current, reused[term])
-                    val commit = result.timetable.getOrNull()
-                    changed = changed || commit?.changed == true || (term !in reused && result.exams.changed)
-                    if (term == current) currentHasDatedLessons = commit?.hasDatedLessons == true
-                    if (result.timetable.isSuccess) succeeded = true
-                    else result.timetable.exceptionOrNull()?.let {
-                        failures.add(it)
-                        warnings.add("HK $term: ${it.message ?: "Chưa tải được lịch."}")
-                    }
-                    exams[term] = result.exams
-                    result.exams.issue?.let { warnings.add("HK $term: $it") }
-                }
-                if (catalog.getOrNull() == true && currentHasDatedLessons && failures.isEmpty() &&
-                    exams.values.none { it.issue != null }) {
-                    val currentWindow = semesterWindows.firstOrNull { it.code == current && it.current }
-                    if (currentWindow != null) {
-                        val oldTerms = semesterWindows.filter { it.ended && it.start < currentWindow.start }
-                            .map { it.code }
-                        if (oldTerms.isNotEmpty() && repository.pruneOldTerms(oldTerms, today)) changed = true
+                val terms = syncTerms.sortedByDescending { it == current }
+                val examTask = examAttempt?.let { attempt ->
+                    async {
+                        val result = runSyncSource { syncExams(terms, today, attempt) }
+                        saveSyncOutcome("exams", attempt, result, manual)
+                        _examSyncError.value = result.warning
+                        _isFetchingExams.value = false
+                        result
                     }
                 }
-                val warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                val overall = when {
-                    succeeded -> Result.success(Unit)
-                    failures.isNotEmpty() -> Result.failure(failures.first())
-                    else -> catalog.map { Unit }
+                val lessonResult = lessonAttempt?.let { attempt ->
+                    runSyncSource { syncLessons(terms, today, current, catalog, attempt) }.also {
+                        saveSyncOutcome("lessons", attempt, it, manual)
+                        _awaitingSync.value = false
+                    }
                 }
-                overall
-                    .onSuccess {
-                        _lastSyncTime.value = authStore.lastSyncTime
-                        if (showDialog) _syncStatus.value = if (warning != null) TimetableSyncStatus.Success(warning) else null
-                    }
-                    .onFailure { cause ->
-                        val issue = if (cause is retrofit2.HttpException && cause.code() == 401) {
-                            "Phiên đăng nhập ${repository.schoolName} đã hết hạn. Vào Cài đặt → Đăng xuất và đăng nhập lại để đồng bộ."
-                        } else {
-                            describeTimetableSyncError(cause)
-                        }
-                        reportSyncFailure(issue, warning, showDialog)
-                    }
+                val examResult = examTask?.await()
+                val warnings = listOfNotNull(lessonResult?.warning, examResult?.warning).joinToString("\n").ifEmpty { null }
+                val failure = lessonResult?.failure ?: examResult?.failure
+                if (failure != null) {
+                    val issue = if (failure is retrofit2.HttpException && failure.code() == 401) {
+                        "Phiên đăng nhập ${repository.schoolName} đã hết hạn. Vào Cài đặt → Đăng xuất và đăng nhập lại để đồng bộ."
+                    } else describeTimetableSyncError(failure)
+                    reportSyncFailure(issue, warnings, manual)
+                } else if (manual) {
+                    _syncStatus.value = warnings?.let { TimetableSyncStatus.Success(it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                reportSyncFailure(describeTimetableSyncError(e), null, showDialog, e)
+                reportSyncFailure(describeTimetableSyncError(e), null, manual, e)
             } finally {
-                examBatch.complete(exams.toMap())
-                fullExamBatch = null
                 _refreshing.value = false
                 _awaitingSync.value = false
-                if (changed) repository.updateWidget()
+                _isFetchingExams.value = false
             }
         }
+    }
+
+    private suspend fun runSyncSource(load: suspend () -> SourceResult): SourceResult = try {
+        load()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SourceResult(false, warning = describeTimetableSyncError(e), failure = e)
+    }
+
+    private suspend fun syncLessons(
+        terms: List<Int>, today: String, current: Int, catalog: Result<Boolean>?, attempt: AutoSyncSchedule,
+    ): SourceResult {
+        val warnings = mutableListOf<String>()
+        if (catalog?.isFailure == true) warnings.add("Chưa cập nhật được danh sách học kỳ; dùng danh sách đã lưu.")
+        val failures = mutableListOf<Throwable>()
+        var changed = false
+        var currentHasDatedLessons = false
+        val failedTerms = mutableSetOf<Int>()
+        val pending = lessonRetryTerms?.takeIf { attempt.retries > 0 && it.first == attempt.startedAt }?.second
+        val requested = if (pending == null) terms else terms.filter { it in pending }
+        for (term in requested) {
+            val result = repository.refreshTimetable(term, today, term == current)
+            result.onSuccess { commit ->
+                changed = changed || commit?.changed == true
+                if (term == current) currentHasDatedLessons = commit?.hasDatedLessons == true
+            }.onFailure {
+                failedTerms.add(term)
+                failures.add(it)
+                warnings.add("HK $term: ${it.message ?: "Chưa tải được lịch."}")
+            }
+        }
+        lessonRetryTerms = if (catalog?.isSuccess == true && failedTerms.isNotEmpty())
+            attempt.startedAt to failedTerms else null
+        if (catalog?.getOrNull() == true && currentHasDatedLessons && failures.isEmpty()) {
+            val currentWindow = semesterWindows.firstOrNull { it.code == current && it.current }
+            val oldTerms = semesterWindows.filter { it.ended && currentWindow != null && it.start < currentWindow.start }
+                .map { it.code }
+            if (oldTerms.isNotEmpty()) {
+                changed = try {
+                    repository.pruneOldTerms(oldTerms, today) || changed
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("TimetableViewModel", "Could not prune completed semesters", e)
+                    changed
+                }
+            }
+        }
+        if (terms.isEmpty()) warnings.add("Chưa xác định được học kỳ để tải lịch học.")
+        val failure = failures.firstOrNull().takeIf { requested.size == failures.size }
+            ?: catalog?.exceptionOrNull().takeIf { terms.isEmpty() }
+        return SourceResult(
+            terms.isNotEmpty() && failures.isEmpty() && catalog?.isSuccess == true,
+            changed, warnings.takeIf { it.isNotEmpty() }?.joinToString("\n"), failure,
+        )
+    }
+
+    private suspend fun syncExams(terms: List<Int>, today: String, attempt: AutoSyncSchedule): SourceResult {
+        val warnings = mutableListOf<String>()
+        var changed = false
+        val failed = mutableMapOf<Int, Set<Boolean>>()
+        val pending = examRetryTypes?.takeIf { attempt.retries > 0 && it.first == attempt.startedAt }?.second
+        for (term in terms) {
+            val types = if (pending == null) setOf(false, true) else pending[term] ?: continue
+            val result = repository.fetchAndSaveExams(term, today, types)
+            changed = changed || result.changed
+            if (result.failedTypes.isNotEmpty()) failed[term] = result.failedTypes
+            result.issue?.let { warnings.add("HK $term: $it") }
+        }
+        examRetryTypes = if (failed.isEmpty()) null else attempt.startedAt to failed
+        if (terms.isEmpty()) warnings.add("Chưa xác định được học kỳ để tải lịch thi.")
+        return SourceResult(warnings.isEmpty(), changed, warnings.takeIf { it.isNotEmpty() }?.joinToString("\n"))
+    }
+
+    private fun saveSyncOutcome(source: String, attempt: AutoSyncSchedule, result: SourceResult, manual: Boolean) {
+        val now = System.currentTimeMillis()
+        val schedule = attempt.finish(now, result.success)
+        if (!manual || result.success) authStore.saveSyncSchedule(source, schedule.encode())
+        if (result.success || result.changed) {
+            authStore.lastSyncTime = now
+            _lastSyncTime.value = now
+        }
+        if (result.changed) repository.updateWidget()
     }
 
     private fun reportSyncFailure(issue: String, warning: String?, showDialog: Boolean, cause: Throwable? = null) {
@@ -524,24 +593,22 @@ class TimetableViewModel(
         }
     }
 
-    fun refreshIfNeeded() {
-        if (_refreshing.value) return
+    suspend fun waitForNextAutoSync(): Long {
+        while (syncJob?.isActive == true) syncJob?.join()
+        if (!authStore.isLoggedIn) return SYNC_DAY_MILLIS
         val now = System.currentTimeMillis()
-        val lastAttempt = authStore.lastAutoSyncAttempt
-        // First login syncs immediately; subsequent automatic syncs run once
-        // per Vietnam day after 06:30. No extra backfill request is needed.
-        if (RustScheduleCore.shouldAutoRefresh(now, lastAttempt)) {
-            authStore.lastAutoSyncAttempt = now
-            refresh(showDialog = false)
-        } else {
-            _awaitingSync.value = false
+        val lessons = lessonSyncSchedule().delayMillis(now, daily = true)
+        val exams = examSyncSchedule().delayMillis(now, daily = false)
+        if (lessons == 0L || exams == 0L) {
+            startSync(lessons = lessons == 0L, exams = exams == 0L, manual = false)
+            syncJob?.join()
+            val finished = System.currentTimeMillis()
+            return minOf(lessonSyncSchedule().delayMillis(finished, daily = true),
+                examSyncSchedule().delayMillis(finished, daily = false))
         }
+        _awaitingSync.value = false
+        return minOf(lessons, exams)
     }
-
-    fun nextAutoSyncDelayMillis(): Long =
-        nextVietnamAutoSyncDelayMillis(
-            System.currentTimeMillis(), authStore.lastAutoSyncAttempt,
-        )
 
     fun saveLessonNote(lessonId: String, note: String) {
         viewModelScope.launch {
@@ -674,7 +741,6 @@ fun TimetableScreen(
     val awaitingSync by viewModel.awaitingSync.collectAsStateWithLifecycle()
     val lastSyncTime by viewModel.lastSyncTime.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    val lessonNotes by viewModel.lessonNotes.collectAsStateWithLifecycle()
     val returnToTodayRequest by viewModel.returnToTodayRequest.collectAsStateWithLifecycle()
     var noteLesson by remember { mutableStateOf<LessonEntity?>(null) }
 
@@ -1129,13 +1195,20 @@ fun TimetableScreen(
                                             )
                                         }
                                     }
-                                    is ScheduleItem.Lesson -> LessonCard(
-                                        lesson = item.lesson,
-                                        time = item.timeDisplay,
-                                        isToday = row.date == todayStr,
-                                        note = lessonNotes[item.lesson.occurrenceId].orEmpty(),
-                                        onEditNote = { noteLesson = item.lesson },
-                                    )
+                                    is ScheduleItem.Lesson -> {
+                                        val id = item.lesson.occurrenceId
+                                        val noteFlow = remember(viewModel, id) {
+                                            viewModel.lessonNotes.map { it[id].orEmpty() }.distinctUntilChanged()
+                                        }
+                                        val note by noteFlow.collectAsStateWithLifecycle(viewModel.lessonNotes.value[id].orEmpty())
+                                        LessonCard(
+                                            lesson = item.lesson,
+                                            time = item.timeDisplay,
+                                            isToday = row.date == todayStr,
+                                            note = note,
+                                            onEditNote = { noteLesson = item.lesson },
+                                        )
+                                    }
                                     is ScheduleItem.Exam -> ExamCard(
                                         exam = item.exam,
                                         endTime = item.endTime,
@@ -1154,7 +1227,7 @@ fun TimetableScreen(
     noteLesson?.let { lesson ->
         LessonNoteDialog(
             lesson = lesson,
-            initialNote = lessonNotes[lesson.occurrenceId].orEmpty(),
+            initialNote = viewModel.lessonNotes.value[lesson.occurrenceId].orEmpty(),
             onDismiss = { noteLesson = null },
             onSave = { note ->
                 viewModel.saveLessonNote(lesson.occurrenceId, note)
@@ -1514,6 +1587,8 @@ private fun ExamCard(exam: ExamEntity, endTime: String, isToday: Boolean) {
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+
+            ExamCountdown(exam)
 
             // Phòng thi & Địa điểm
             Row(

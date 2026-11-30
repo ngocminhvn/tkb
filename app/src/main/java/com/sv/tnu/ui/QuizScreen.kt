@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -82,6 +83,9 @@ import com.sv.tnu.quiz.QuizImportResult
 import com.sv.tnu.quiz.QuizImporter
 import com.sv.tnu.quiz.QuizQuestion
 import com.sv.tnu.quiz.QuizStorage
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sv.tnu.quiz.QuizPracticeMode
 import com.sv.tnu.quiz.QuizPracticeSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -92,6 +96,18 @@ import kotlinx.coroutines.withContext
 private enum class QuizPage { LIBRARY, PREVIEW, PRACTICE }
 
 /** Offline-only quiz section. Persistent data is wholly separate from TKB. */
+internal class QuizMockViewModel : ViewModel() {
+    var attempt: Attempt? = null
+
+    class Attempt(
+        val session: QuizPracticeSession,
+        val startedAt: Long,
+        val deadline: Long,
+        var index: Int = 0,
+        var finishedAt: Long = 0,
+    )
+}
+
 @Composable
 fun QuizScreen(
     onBack: () -> Unit,
@@ -101,23 +117,32 @@ fun QuizScreen(
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     val scope = rememberCoroutineScope()
     val storage = remember(context) { QuizStorage(context) }
+    val mock: QuizMockViewModel = viewModel()
+    val restored = remember { mock.attempt }
     val sharedPrefs = remember(context) { context.getSharedPreferences("quiz_prefs", Context.MODE_PRIVATE) }
 
-    var page by remember { mutableStateOf(QuizPage.LIBRARY) }
+    var page by remember { mutableStateOf(if (restored == null) QuizPage.LIBRARY else QuizPage.PRACTICE) }
     var decks by remember { mutableStateOf<List<QuizDeck>>(emptyList()) }
     var selectedDeckId by remember { mutableStateOf<Long?>(null) }
     var imported by remember { mutableStateOf<QuizImportResult?>(null) }
     var deckName by remember { mutableStateOf("") }
     var showMissingOnly by remember { mutableStateOf(false) }
-    var practice by remember { mutableStateOf<QuizPracticeSession?>(null) }
+    var practice by remember { mutableStateOf(restored?.session) }
     var practiceQuestion by remember { mutableStateOf<QuizQuestion?>(null) }
-    var currentIndex by remember { mutableIntStateOf(0) }
+    var currentIndex by remember { mutableIntStateOf(restored?.index ?: 0) }
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var markedCorrect by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<QuizDeck?>(null) }
-    var showWrongDeckPicker by remember { mutableStateOf(false) }
+    var showReviewDeckPicker by remember { mutableStateOf(false) }
+    var reviewMode by remember { mutableStateOf(QuizPracticeMode.WRONG) }
+    var mockMinutes by remember { mutableIntStateOf(30) }
+    var practiceMode by remember { mutableStateOf(if (restored == null) QuizPracticeMode.PRACTICE else QuizPracticeMode.MOCK) }
+    var questionFlags by remember { mutableIntStateOf(0) }
+    var practiceStartedAt by remember { mutableStateOf(restored?.startedAt ?: 0L) }
+    var mockDeadline by remember { mutableStateOf(restored?.deadline ?: 0L) }
+    var finishedAt by remember { mutableStateOf(restored?.finishedAt ?: 0L) }
 
     // 4 tùy chọn làm bài trắc nghiệm: lưu vào SharedPreferences
     var shuffleQuestions by remember {
@@ -155,17 +180,19 @@ fun QuizScreen(
     }
 
     var answerPending by remember { mutableStateOf(false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
-    var showFinishExamDialog by remember { mutableStateOf(false) }
+    var showFinishExamDialog by remember { mutableStateOf(finishedAt > 0L) }
 
-    LaunchedEffect(page) {
-        if (page == QuizPage.PRACTICE) {
-            elapsedSeconds = 0
-            while (true) {
-                delay(1000)
-                if (showFinishExamDialog) break
-                elapsedSeconds++
-            }
+    fun finishPractice() {
+        if (showFinishExamDialog) return
+        finishedAt = android.os.SystemClock.elapsedRealtime()
+        mock.attempt?.takeIf { it.session === practice }?.finishedAt = finishedAt
+        showFinishExamDialog = true
+    }
+
+    LaunchedEffect(mockDeadline, page) {
+        if (page == QuizPage.PRACTICE && mockDeadline > 0L) {
+            delay((mockDeadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            finishPractice()
         }
     }
 
@@ -180,6 +207,7 @@ fun QuizScreen(
     }
 
     fun returnToLibrary() {
+        mock.attempt = null
         page = QuizPage.LIBRARY
         practice = null
         practiceQuestion = null
@@ -187,22 +215,40 @@ fun QuizScreen(
         selected = emptySet()
         markedCorrect = null
         showFinishExamDialog = false
-        showWrongDeckPicker = false
+        finishedAt = 0L
+        mockDeadline = 0L
+        showReviewDeckPicker = false
         refreshLibrary()
     }
 
     suspend fun showPracticeQuestion(session: QuizPracticeSession, index: Int) {
         val question = session.questionAt(index)
+        val flags = if (practiceMode == QuizPracticeMode.MOCK) 0 else storage.questionFlags(question.id)
         if (practice !== session) return
+        questionFlags = flags
         currentIndex = index
+        mock.attempt?.takeIf { it.session === session }?.index = index
         practiceQuestion = question
         selected = question.selected.orEmpty()
         markedCorrect = question.wasCorrect
     }
 
+    LaunchedEffect(restored) {
+        if (restored != null) {
+            try {
+                showPracticeQuestion(restored.session, restored.index)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                returnToLibrary()
+                error = e.message ?: "Không khôi phục được bài thi thử."
+            }
+        }
+    }
+
     fun openPractice(
         deck: QuizDeck,
-        wrongOnly: Boolean = false,
+        mode: QuizPracticeMode = QuizPracticeMode.PRACTICE,
         shuffle: Boolean = false,
         shuffleOpts: Boolean = false,
     ) {
@@ -210,12 +256,23 @@ fun QuizScreen(
             busy = true
             error = null
             try {
-                val session = storage.openPractice(deck.id, wrongOnly, shuffle, shuffleOpts)
+                val session = storage.openPractice(deck.id, mode, shuffle, shuffleOpts)
                 if (session.size == 0) {
-                    error = if (wrongOnly) "Chưa có câu trả lời sai để ôn lại." else "Bộ đề chưa có câu hỏi."
+                    error = when (mode) {
+                        QuizPracticeMode.WRONG -> "Chưa có câu trả lời sai để ôn lại."
+                        QuizPracticeMode.DIFFICULT -> "Bộ đề chưa có câu được đánh dấu khó."
+                        QuizPracticeMode.BOOKMARKED -> "Bộ đề chưa có câu được đánh dấu."
+                        else -> "Bộ đề chưa có câu hỏi."
+                    }
                 } else {
                     practice = session
+                    practiceMode = mode
                     showPracticeQuestion(session, 0)
+                    practiceStartedAt = android.os.SystemClock.elapsedRealtime()
+                    mockDeadline = if (mode == QuizPracticeMode.MOCK) practiceStartedAt + mockMinutes * 60_000L else 0L
+                    if (mode == QuizPracticeMode.MOCK) {
+                        mock.attempt = QuizMockViewModel.Attempt(session, practiceStartedAt, mockDeadline)
+                    }
                     page = QuizPage.PRACTICE
                 }
             } catch (e: CancellationException) {
@@ -267,9 +324,9 @@ fun QuizScreen(
 
     BackHandler(enabled = page != QuizPage.LIBRARY && !busy && !answerPending) { returnToLibrary() }
 
-    if (showWrongDeckPicker) {
+    if (showReviewDeckPicker) {
         AlertDialog(
-            onDismissRequest = { showWrongDeckPicker = false },
+            onDismissRequest = { showReviewDeckPicker = false },
             icon = {
                 Icon(
                     imageVector = Icons.Default.ErrorOutline,
@@ -277,15 +334,35 @@ fun QuizScreen(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             },
-            title = { Text("Làm lại câu sai") },
+            title = { Text("Ôn tập thông minh") },
             text = {
                 Column {
-                    Text(
-                        "Chọn bộ đề cần ôn lại. Các câu sai được lưu riêng theo từng bộ đề.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    listOf(
+                        listOf(QuizPracticeMode.WRONG, QuizPracticeMode.DIFFICULT),
+                        listOf(QuizPracticeMode.BOOKMARKED, QuizPracticeMode.MOCK),
+                    ).forEach { modes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            modes.forEach { mode ->
+                                FilterChip(
+                                    selected = reviewMode == mode,
+                                    onClick = { reviewMode = mode },
+                                    label = { Text(mode.label) },
+                                )
+                            }
+                        }
+                    }
+                    if (reviewMode == QuizPracticeMode.MOCK) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(15, 30, 60).forEach { minutes ->
+                                FilterChip(
+                                    selected = mockMinutes == minutes,
+                                    onClick = { mockMinutes = minutes },
+                                    label = { Text("$minutes phút") },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     if (decks.isEmpty()) {
                         Text(
                             "Bạn chưa import bộ đề nào.",
@@ -302,12 +379,12 @@ fun QuizScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .expressiveClickable(enabled = !busy && wrongCount > 0) {
-                                            showWrongDeckPicker = false
+                                        .expressiveClickable(enabled = !busy && (reviewMode != QuizPracticeMode.WRONG || wrongCount > 0)) {
+                                            showReviewDeckPicker = false
                                             selectedDeckId = deck.id
                                             openPractice(
                                                 deck = deck,
-                                                wrongOnly = true,
+                                                mode = reviewMode,
                                                 shuffle = shuffleQuestions,
                                                 shuffleOpts = shuffleOptions,
                                             )
@@ -354,7 +431,7 @@ fun QuizScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showWrongDeckPicker = false }) { Text("Đóng") }
+                TextButton(onClick = { showReviewDeckPicker = false }) { Text("Đóng") }
             },
         )
     }
@@ -381,6 +458,8 @@ fun QuizScreen(
     if (showFinishExamDialog) {
         val total = practice?.size ?: 0
         val correctCount = practice?.correctCount ?: 0
+        val elapsedSeconds = ((finishedAt - practiceStartedAt).coerceAtLeast(0L) / 1000)
+            .let { if (mockDeadline > 0) minOf(it, (mockDeadline - practiceStartedAt) / 1000) else it }
         val minutes = elapsedSeconds / 60
         val seconds = elapsedSeconds % 60
         AlertDialog(
@@ -389,12 +468,16 @@ fun QuizScreen(
                 returnToLibrary()
             },
             icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32)) },
-            title = { Text("Kết quả thi thử") },
+            title = { Text(if (practiceMode == QuizPracticeMode.MOCK) "Kết quả thi thử" else "Kết quả ôn tập") },
             text = {
                 Column {
                     Text("Thời gian làm bài: ${String.format("%02d:%02d", minutes, seconds)}")
                     Spacer(modifier = Modifier.height(6.dp))
                     Text("Số câu đúng: $correctCount / $total", fontWeight = FontWeight.Bold)
+                    if (practiceMode == QuizPracticeMode.MOCK) {
+                        if (finishedAt >= mockDeadline) Text("Đã hết giờ")
+                        Text("Chưa trả lời: ${total - (practice?.mockAnswered ?: 0)}")
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = if (total > 0) "Tỉ lệ đúng: ${(correctCount * 100) / total}%" else "",
@@ -497,7 +580,7 @@ fun QuizScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .expressiveClickable(enabled = !busy) {
-                                        showWrongDeckPicker = true
+                                        showReviewDeckPicker = true
                                     },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = AppCardDefaults.colors(lightContainer = Color(0xFFF4F6FA)),
@@ -512,13 +595,13 @@ fun QuizScreen(
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Text(
-                                        "Làm lại câu sai",
+                                        "Ôn tập thông minh",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        "Chọn bộ đề để ôn lại",
+                                        "Ôn theo nhóm hoặc thi thử",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -655,7 +738,6 @@ fun QuizScreen(
                                                 selectedDeckId = deck.id
                                                 openPractice(
                                                     deck = deck,
-                                                    wrongOnly = false,
                                                     shuffle = shuffleQuestions,
                                                     shuffleOpts = shuffleOptions,
                                                 )
@@ -920,6 +1002,23 @@ fun QuizScreen(
                     val question = practiceQuestion
                     if (session != null && question != null) {
                         val lastIndex = session.size - 1
+                        val isMock = practiceMode == QuizPracticeMode.MOCK
+
+                        fun toggleQuestionFlag(flag: Int) {
+                            answerPending = true
+                            scope.launch {
+                                try {
+                                    val updated = storage.questionFlags(question.id, flag)
+                                    if (practiceQuestion?.id == question.id) questionFlags = updated
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Không lưu được đánh dấu"
+                                } finally {
+                                    answerPending = false
+                                }
+                            }
+                        }
 
                         fun moveToQuestion(index: Int) {
                             answerPending = true
@@ -957,7 +1056,7 @@ fun QuizScreen(
                                         delay(if (autoGrade) 650L else 150L)
                                         if (page == QuizPage.PRACTICE && currentIndex == answeredIndex) {
                                             if (answeredIndex == lastIndex) {
-                                                showFinishExamDialog = true
+                                                finishPractice()
                                             } else {
                                                 showPracticeQuestion(session, answeredIndex + 1)
                                             }
@@ -1026,12 +1125,7 @@ fun QuizScreen(
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = String.format("%02d:%02d", elapsedSeconds / 60, elapsedSeconds % 60),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                            QuizPracticeTimer(practiceStartedAt, mockDeadline, finishedAt.takeIf { showFinishExamDialog })
                                         }
                                     }
                                 }
@@ -1045,19 +1139,25 @@ fun QuizScreen(
                                 chosen = selected,
                                 isPreviewMode = false,
                                 isAnswered = markedCorrect != null,
-                                enabled = !answerPending,
-                                onToggle = { choice ->
+                                enabled = !answerPending && !showFinishExamDialog,
+                                onToggle = onToggle@{ choice ->
+                                    if (isMock && android.os.SystemClock.elapsedRealtime() >= mockDeadline) {
+                                        finishPractice()
+                                        return@onToggle
+                                    }
                                     val nextSelected = if (question.correct.size > 1) {
                                         selected.toMutableSet().apply {
                                             if (!add(choice)) remove(choice)
                                         }
                                     } else {
-                                        setOf(choice)
+                                        if (isMock && choice in selected) emptySet() else setOf(choice)
                                     }
                                     selected = nextSelected
 
                                     // For multiple answers, wait for explicit verification.
-                                    if (question.correct.size == 1 && (autoGrade || autoAdvance)) {
+                                    if (isMock) {
+                                        session.recordMockSelection(currentIndex, question, nextSelected)
+                                    } else if (question.correct.size == 1 && (autoGrade || autoAdvance)) {
                                         submitAnswer(nextSelected, advanceAfterSave = autoAdvance)
                                     } else {
                                         markedCorrect = null
@@ -1068,7 +1168,7 @@ fun QuizScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // Multi-answer questions must be checked after the final choice.
-                            if ((question.correct.size > 1 || (!autoGrade && !autoAdvance)) && markedCorrect == null) {
+                            if (!isMock && (question.correct.size > 1 || (!autoGrade && !autoAdvance)) && markedCorrect == null) {
                                 Button(
                                     enabled = selected.isNotEmpty() && !answerPending,
                                     onClick = { submitAnswer(selected, advanceAfterSave = autoAdvance) },
@@ -1078,6 +1178,17 @@ fun QuizScreen(
                                     Text("Kiểm tra đáp án", fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
+                            }
+
+                            if (!isMock) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = questionFlags and 1 != 0, enabled = !answerPending,
+                                        onClick = { toggleQuestionFlag(1) }, label = { Text("Câu khó") })
+                                    FilterChip(selected = questionFlags and 2 != 0, enabled = !answerPending,
+                                        onClick = { toggleQuestionFlag(2) }, label = { Text("Đánh dấu") })
+                                }
+                            } else if (currentIndex != lastIndex) {
+                                TextButton(onClick = { finishPractice() }, enabled = !showFinishExamDialog) { Text("Nộp bài") }
                             }
 
                             Row(
@@ -1098,14 +1209,14 @@ fun QuizScreen(
                                     shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
                                     onClick = {
                                         if (currentIndex == lastIndex) {
-                                            showFinishExamDialog = true
+                                            finishPractice()
                                         } else {
                                             moveToQuestion(currentIndex + 1)
                                         }
                                     },
                                 ) {
                                     Text(
-                                        if (currentIndex == lastIndex) "Kết thúc" else "Câu tiếp theo",
+                                        if (currentIndex == lastIndex) (if (isMock) "Nộp bài" else "Kết thúc") else "Câu tiếp theo",
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
@@ -1119,6 +1230,27 @@ fun QuizScreen(
         }
     }
 
+}
+
+@Composable
+private fun QuizPracticeTimer(startedAt: Long, deadline: Long, finishedAt: Long?) {
+    var clock by remember(startedAt, finishedAt) {
+        mutableStateOf(finishedAt ?: android.os.SystemClock.elapsedRealtime())
+    }
+    LaunchedEffect(startedAt, finishedAt) {
+        while (finishedAt == null) {
+            delay(1000)
+            clock = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    val seconds = if (deadline > 0) (deadline - clock + 999).coerceAtLeast(0) / 1000
+        else (clock - startedAt).coerceAtLeast(0) / 1000
+    Text(
+        text = String.format("%02d:%02d", seconds / 60, seconds % 60),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 @Composable

@@ -80,7 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sv.tnu.ui.expressive.expressiveClickable
@@ -116,39 +116,16 @@ fun MainScreen(
     val firstLoginRenderEpoch by timetableViewModel.firstLoginRenderEpoch.collectAsState()
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
 
-    val syncStatus by timetableViewModel.syncStatus.collectAsState()
-    val showUpdateDialog by appUpdateViewModel.showDialog.collectAsState()
-    val updateInfo by appUpdateViewModel.updateInfo.collectAsState()
-    val downloading by appUpdateViewModel.downloading.collectAsState()
-    val downloadedBytes by appUpdateViewModel.downloadedBytes.collectAsState()
-    val totalBytes by appUpdateViewModel.totalBytes.collectAsState()
-    val downloadResult by appUpdateViewModel.downloadResult.collectAsState()
-    val updateError by appUpdateViewModel.errorMessage.collectAsState()
-
-    // The first login loads immediately; recurring automatic reloads are
-    // eligible only after 06:30 in Vietnam, at most once per Vietnam day.
-    // Sleep until the next eligible window rather than polling for changes.
-    LaunchedEffect(timetableViewModel) {
-        while (true) {
-            timetableViewModel.refreshIfNeeded()
-            delay(timetableViewModel.nextAutoSyncDelayMillis().coerceAtLeast(1_000L))
-        }
-    }
-    // If the device slept through 06:30, check again upon returning to app.
+    val context = LocalContext.current
+    LaunchedEffect(context) { com.sv.tnu.widget.NextLessonWidgetProvider.requestUpdate(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, timetableViewModel) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                timetableViewModel.refreshIfNeeded()
+    LaunchedEffect(lifecycleOwner, timetableViewModel, appUpdateViewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            appUpdateViewModel.checkForUpdate()
+            while (true) {
+                delay(timetableViewModel.waitForNextAutoSync().coerceAtLeast(1_000L))
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Tự động kiểm tra bản cập nhật mới ngầm khi mở màn hình chính
-    LaunchedEffect(Unit) {
-        appUpdateViewModel.checkForUpdate(manual = false)
     }
 
     // Keep selectedIndex as the only source of truth for both content and
@@ -374,26 +351,38 @@ fun MainScreen(
                     }
                 }
 
-        // Show sync results over any optional app-update prompt, on every tab.
-        if (syncStatus != null) {
-            TimetableSyncDialog(
-                status = syncStatus!!,
-                onDismiss = { timetableViewModel.dismissSyncStatus() },
-            )
-        } else if (showUpdateDialog && updateInfo != null) {
-            UpdateDialog(
-                updateInfo = updateInfo,
-                currentVersionName = appUpdateViewModel.currentVersionName,
-                downloading = downloading,
-                downloadedBytes = downloadedBytes,
-                totalBytes = totalBytes,
-                downloadResult = downloadResult,
-                error = updateError,
-                onDismiss = { appUpdateViewModel.dismissDialog() },
-                onStartDownload = { info -> appUpdateViewModel.startDownload(info) },
-            )
-        }
+        MainDialogs(timetableViewModel, appUpdateViewModel)
     }
+}
+
+@Composable
+private fun MainDialogs(timetable: TimetableViewModel, update: AppUpdateViewModel) {
+    val syncStatus by timetable.syncStatus.collectAsState()
+    val sync = syncStatus
+    if (sync != null) {
+        TimetableSyncDialog(sync, onDismiss = timetable::dismissSyncStatus)
+        return
+    }
+    val showUpdateDialog by update.showDialog.collectAsState()
+    if (!showUpdateDialog) return
+    val updateInfo by update.updateInfo.collectAsState()
+    if (updateInfo == null) return
+    val downloading by update.downloading.collectAsState()
+    val downloadedBytes by update.downloadedBytes.collectAsState()
+    val totalBytes by update.totalBytes.collectAsState()
+    val downloadResult by update.downloadResult.collectAsState()
+    val updateError by update.errorMessage.collectAsState()
+    UpdateDialog(
+        updateInfo = updateInfo,
+        currentVersionName = update.currentVersionName,
+        downloading = downloading,
+        downloadedBytes = downloadedBytes,
+        totalBytes = totalBytes,
+        downloadResult = downloadResult,
+        error = updateError,
+        onDismiss = update::dismissDialog,
+        onStartDownload = update::startDownload,
+    )
 }
 
 /**

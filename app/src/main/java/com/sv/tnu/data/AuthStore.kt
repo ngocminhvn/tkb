@@ -65,6 +65,23 @@ class AuthStore(context: Context) {
         get() = prefs.getLong(KEY_LAST_AUTO_SYNC_ATTEMPT, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_AUTO_SYNC_ATTEMPT, value).apply()
 
+    fun syncSchedule(source: String): String = prefs.getString("sync_schedule_$source", "").orEmpty()
+
+    fun saveSyncSchedule(source: String, schedule: String) {
+        prefs.edit().putString("sync_schedule_$source", schedule).apply()
+    }
+
+    var notifyScheduleChanges: Boolean
+        get() = prefs.getBoolean("notify_schedule_changes", false)
+        set(value) = prefs.edit().putBoolean("notify_schedule_changes", value).apply()
+
+    fun markScheduleBaseline(source: String): Boolean {
+        val key = "sync_baseline_${username.orEmpty()}_$source"
+        val alreadySynced = prefs.getBoolean(key, false)
+        if (!alreadySynced) prefs.edit().putBoolean(key, true).apply()
+        return alreadySynced
+    }
+
     fun hasCommittedFinalExams(semester: Int): Boolean =
         prefs.getBoolean("portal_final_exams_$semester", false)
 
@@ -147,6 +164,8 @@ class AuthStore(context: Context) {
             // screen, even if an earlier account synced earlier today.
             // Preserve the previous Room cache and its last successful timestamp.
             .putLong(KEY_LAST_AUTO_SYNC_ATTEMPT, 0L)
+            .remove("sync_schedule_lessons")
+            .remove("sync_schedule_exams")
             .apply()
         response.idpc?.let { idpc = it }
     }

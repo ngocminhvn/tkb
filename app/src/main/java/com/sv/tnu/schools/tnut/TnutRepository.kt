@@ -2,6 +2,9 @@ package com.sv.tnu.schools.tnut
 
 import android.content.Context
 import android.util.Log
+import com.sv.tnu.notifications.ScheduleChangeNotifications
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.sv.tnu.rust.RustPortalCore
 import com.sv.tnu.data.AuthStore
 import com.sv.tnu.data.PortalTimetableCommit
@@ -9,14 +12,11 @@ import com.sv.tnu.data.SemesterSelection
 import com.sv.tnu.data.SemesterWindow
 import com.sv.tnu.schools.SchoolRepository
 import com.sv.tnu.schools.ExamSyncResult
-import com.sv.tnu.schools.SemesterSyncResult
 import com.sv.tnu.data.ExamEntity
 import com.sv.tnu.data.LessonNoteEntity
 import com.sv.tnu.data.TkbDao
 import com.sv.tnu.widget.TimetableWidgetProvider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -100,16 +100,21 @@ class TnutRepository(
         }
     }
 
-    override suspend fun refresh(
-        hocKy: Int, today: String, useCurrentPeriods: Boolean, previousExams: ExamSyncResult?,
-    ): SemesterSyncResult = coroutineScope {
-        val examSync = async { previousExams ?: fetchAndSaveExams(hocKy, today) }
-        val timetable = try {
+    override suspend fun refreshTimetable(
+        hocKy: Int, today: String, useCurrentPeriods: Boolean,
+    ): Result<PortalTimetableCommit?> =
+        try {
             val committed = withContext(Dispatchers.IO) {
                 val raw = api.weeklyTimetable(
                     RustPortalCore.timetableRequest(hocKy).toRequestBody(jsonMediaType),
                 ).use { it.bytes() }
-                dao.commitPortalTimetable(hocKy, today, raw, useCurrentPeriods)
+                currentCoroutineContext().ensureActive()
+                dao.commitPortalTimetable(hocKy, today, raw, useCurrentPeriods).also {
+                    currentCoroutineContext().ensureActive()
+                    if (it.hasDatedLessons && authStore.markScheduleBaseline("lessons_$hocKy") && authStore.notifyScheduleChanges) {
+                        ScheduleChangeNotifications.post(context, hocKy, null, it.noticeFlags)
+                    }
+                }
             }
             Result.success(committed)
         } catch (e: CancellationException) {
@@ -122,12 +127,6 @@ class TnutRepository(
                 Result.failure(e)
             }
         }
-        val exams = examSync.await()
-        if (timetable.getOrNull() != null || exams.published && exams.issue == null) {
-            authStore.lastSyncTime = System.currentTimeMillis()
-        }
-        SemesterSyncResult(timetable, exams)
-    }
 
     override suspend fun refreshProfileIfNeeded() {
         val student = authStore.username?.takeIf { it.isNotBlank() } ?: return
@@ -171,6 +170,7 @@ class TnutRepository(
     private suspend fun loadPortalExamPages(hocKy: Int, isGiuaKy: Boolean): List<ByteArray> {
         val pages = mutableListOf<ByteArray>()
         var page = 1
+        var advertisedPageCount: Int? = null
         while (true) {
             val mapped = withContext(Dispatchers.IO) {
                 val raw = api.exams(
@@ -179,6 +179,15 @@ class TnutRepository(
                 // Rust rejects invalid portal pages before any SQLite replacement.
                 RustPortalCore.encodeExamPage(hocKy, isGiuaKy, page, raw)
             }
+            val total = mapped.totalPages.takeIf { it > 0 }
+            check(advertisedPageCount == null || total == null || advertisedPageCount == total) {
+                "Số trang lịch thi thay đổi trong khi tải."
+            }
+            advertisedPageCount = advertisedPageCount ?: total
+            check(mapped.rowCount > 0 || page == 1 || advertisedPageCount == null) {
+                "Portal trả trang lịch thi rỗng trong số trang đã công bố."
+            }
+            check(pages.none { it.contentEquals(mapped.bytes) }) { "Portal lặp trang lịch thi." }
             pages.add(mapped.bytes)
             // Portal may omit total_pages. In that case a short page means end.
             // Never commit a partially fetched multi-page schedule.
@@ -187,14 +196,19 @@ class TnutRepository(
         return pages
     }
 
-    override suspend fun fetchAndSaveExams(hocKy: Int, today: String): ExamSyncResult {
+    override suspend fun fetchAndSaveExams(hocKy: Int, today: String, types: Set<Boolean>): ExamSyncResult {
         var published = false
         var changed = false
-        val failures = mutableListOf<String>()
-        for (isGiuaKy in listOf(false, true)) {
+        val failures = mutableMapOf<Boolean, String>()
+        for (isGiuaKy in types) {
             try {
                 val pages = loadPortalExamPages(hocKy, isGiuaKy)
+                currentCoroutineContext().ensureActive()
                 val commit = dao.commitPortalExamPages(hocKy, isGiuaKy, pages, today)
+                currentCoroutineContext().ensureActive()
+                if (commit.published && authStore.markScheduleBaseline("exams_${hocKy}_$isGiuaKy") && authStore.notifyScheduleChanges) {
+                    ScheduleChangeNotifications.post(context, hocKy, isGiuaKy, commit.noticeFlags)
+                }
                 if (commit.published && !isGiuaKy && !authStore.hasCommittedFinalExams(hocKy)) {
                     authStore.markFinalExamsCommitted(hocKy)
                 }
@@ -204,10 +218,10 @@ class TnutRepository(
                 throw e
             } catch (e: Exception) {
                 Log.w("TnutRepository", "Could not fetch exam type isGiuaKy=$isGiuaKy", e)
-                failures.add(e.message ?: e.javaClass.simpleName)
+                failures[isGiuaKy] = e.message ?: e.javaClass.simpleName
             }
         }
-        return ExamSyncResult(published, changed, RustPortalCore.examSyncIssue(hocKy, published, failures))
+        return ExamSyncResult(changed, RustPortalCore.examSyncIssue(hocKy, published, failures.values.toList()), failures.keys.toSet())
     }
 
     override fun clearAvatar() {

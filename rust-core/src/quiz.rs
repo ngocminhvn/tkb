@@ -1184,62 +1184,45 @@ pub struct QuizDatabase {
     conn: Connection,
 }
 
+const QUIZ_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS quiz_decks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                created_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS quiz_questions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                deck_id INTEGER NOT NULL REFERENCES quiz_decks(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                prompt TEXT NOT NULL,
+                options_json TEXT NOT NULL,
+                correct_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_quiz_deck_order ON quiz_questions(deck_id, position);
+            CREATE TABLE IF NOT EXISTS quiz_progress (
+                question_id INTEGER PRIMARY KEY REFERENCES quiz_questions(id) ON DELETE CASCADE,
+                selected_json TEXT NOT NULL,
+                is_correct INTEGER NOT NULL,
+                updated_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS quiz_question_flags (
+                question_id INTEGER PRIMARY KEY REFERENCES quiz_questions(id) ON DELETE CASCADE,
+                flags INTEGER NOT NULL CHECK(flags BETWEEN 1 AND 3)
+            );";
+
 impl QuizDatabase {
     pub fn open(path: impl AsRef<Path>) -> SqlResult<Self> {
         let conn = Connection::open(path)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS quiz_decks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                created_ms INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS quiz_questions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                deck_id INTEGER NOT NULL REFERENCES quiz_decks(id) ON DELETE CASCADE,
-                position INTEGER NOT NULL,
-                prompt TEXT NOT NULL,
-                options_json TEXT NOT NULL,
-                correct_json TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_quiz_deck_order ON quiz_questions(deck_id, position);
-            CREATE TABLE IF NOT EXISTS quiz_progress (
-                question_id INTEGER PRIMARY KEY REFERENCES quiz_questions(id) ON DELETE CASCADE,
-                selected_json TEXT NOT NULL,
-                is_correct INTEGER NOT NULL,
-                updated_ms INTEGER NOT NULL
-            );",
-        )?;
+        conn.execute_batch(QUIZ_SCHEMA)?;
         Ok(Self { conn })
     }
 
     pub fn in_memory() -> SqlResult<Self> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS quiz_decks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                created_ms INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS quiz_questions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                deck_id INTEGER NOT NULL REFERENCES quiz_decks(id) ON DELETE CASCADE,
-                position INTEGER NOT NULL,
-                prompt TEXT NOT NULL,
-                options_json TEXT NOT NULL,
-                correct_json TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_quiz_deck_order ON quiz_questions(deck_id, position);
-            CREATE TABLE IF NOT EXISTS quiz_progress (
-                question_id INTEGER PRIMARY KEY REFERENCES quiz_questions(id) ON DELETE CASCADE,
-                selected_json TEXT NOT NULL,
-                is_correct INTEGER NOT NULL,
-                updated_ms INTEGER NOT NULL
-            );",
-        )?;
+        conn.execute_batch(QUIZ_SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -1291,15 +1274,47 @@ impl QuizDatabase {
         questions
     }
 
-    fn practice_order(&self, deck: i64, wrong_only: bool) -> SqlResult<Vec<(i64, i8)>> {
+    fn practice_order(&self, deck: i64, mode: i32) -> SqlResult<Vec<(i64, i8)>> {
+        if !(0..=4).contains(&mode) {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
         let mut stmt = self.conn.prepare_cached(
             "SELECT q.id, COALESCE(p.is_correct, -1)
              FROM quiz_questions q LEFT JOIN quiz_progress p ON p.question_id=q.id
-             WHERE q.deck_id=?1 AND (NOT ?2 OR p.is_correct=0)
+             LEFT JOIN quiz_question_flags f ON f.question_id=q.id
+             WHERE q.deck_id=?1 AND
+                (?2 IN (0,4) OR (?2=1 AND p.is_correct=0)
+                OR (?2=2 AND f.flags & 1 != 0) OR (?2=3 AND f.flags & 2 != 0))
              ORDER BY q.position",
         )?;
-        let order = stmt.query_map(params![deck, wrong_only], |row| Ok((row.get(0)?, row.get(1)?)))?.collect();
+        let order = stmt.query_map(params![deck, mode], |row| Ok((row.get(0)?, row.get(1)?)))?.collect();
         order
+    }
+
+    fn question_flags(&mut self, id: i64, flag: i32) -> SqlResult<i32> {
+        if ![0, 1, 2].contains(&flag) {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let old: i32 = tx.query_row(
+            "SELECT COALESCE(f.flags, 0) FROM quiz_questions q
+             LEFT JOIN quiz_question_flags f ON q.id=f.question_id WHERE q.id=?1",
+            [id], |row| row.get(0),
+        )?;
+        let new = old ^ flag;
+        if flag != 0 {
+            if new == 0 {
+                tx.execute("DELETE FROM quiz_question_flags WHERE question_id=?1", [id])?;
+            } else {
+                tx.execute(
+                    "INSERT INTO quiz_question_flags(question_id, flags) VALUES (?1, ?2)
+                     ON CONFLICT(question_id) DO UPDATE SET flags=excluded.flags",
+                    params![id, new],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(new)
     }
 
     fn practice_page(&self, ids: &[i64]) -> SqlResult<Vec<QuizQuestionRecord>> {
@@ -1557,7 +1572,13 @@ fn shuffle_question_options(question: &mut QuizQuestionRecord, rng: &mut QuizPrn
 pub(crate) fn practice_order_wire(
     db_path: &str, deck: i64, wrong_only: bool, shuffled: bool, seed: u64,
 ) -> Result<Vec<u8>, String> {
-    let mut order = with_quiz_db(db_path, |db| db.practice_order(deck, wrong_only))?;
+    review_order_wire(db_path, deck, i32::from(wrong_only), shuffled, seed)
+}
+
+pub(crate) fn review_order_wire(
+    db_path: &str, deck: i64, mode: i32, shuffled: bool, seed: u64,
+) -> Result<Vec<u8>, String> {
+    let mut order = with_quiz_db(db_path, |db| db.practice_order(deck, mode))?;
     if shuffled {
         QuizPrng::new(seed).shuffle(&mut order);
     }
@@ -1565,9 +1586,13 @@ pub(crate) fn practice_order_wire(
     binary_count(&mut out, order.len())?;
     for (id, correct) in order {
         binary_i64(&mut out, id);
-        out.push(if wrong_only { 255 } else { correct as u8 });
+        out.push(if mode == 0 { correct as u8 } else { 255 });
     }
     Ok(out)
+}
+
+pub(crate) fn question_flags(db_path: &str, id: i64, flag: i32) -> Result<i32, String> {
+    with_quiz_db(db_path, |db| db.question_flags(id, flag))
 }
 
 pub(crate) const MAX_PRACTICE_PAGE: usize = 48;

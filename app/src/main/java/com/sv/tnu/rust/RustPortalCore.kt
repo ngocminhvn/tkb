@@ -99,12 +99,14 @@ object RustPortalCore {
     fun nextExamPage(page: Int, mapped: PortalBinaryDecoder.ExamPageRows): Int? =
         nextExamPageNative(page, mapped.totalPages ?: -1, mapped.rowCount).takeIf { it > 0 }
 
-    data class EncodedExamPage(val bytes: ByteArray, val nextPage: Int?)
+    data class EncodedExamPage(val bytes: ByteArray, val nextPage: Int?, val totalPages: Int, val rowCount: Int)
 
     fun encodeExamPage(semester: Int, midterm: Boolean, page: Int, payload: ByteArray): EncodedExamPage {
         val bytes = mapExamBytesNative(semester, midterm, payload)
         val (totalPages, rowCount) = PortalBinaryDecoder.examPageHeader(bytes)
-        return EncodedExamPage(bytes, nextExamPageNative(page, totalPages, rowCount).takeIf { it > 0 })
+        val next = nextExamPageNative(page, totalPages, rowCount).takeIf { it > 0 }
+        check(rowCount > 0 || next == null) { "Portal trả trang lịch thi rỗng trước trang cuối." }
+        return EncodedExamPage(bytes, next, totalPages, rowCount)
     }
 
     fun unpackUpdate(packagePath: String, destinationPath: String, sha256: String, compressed: Boolean): Boolean =

@@ -76,8 +76,8 @@ data class CachedSchedule(
 
 data class CachedExamCount(val total: Int, val scheduled: Int)
 
-data class PortalTimetableCommit(val changed: Boolean, val hasDatedLessons: Boolean)
-data class PortalExamCommit(val published: Boolean, val changed: Boolean)
+data class PortalTimetableCommit(val changed: Boolean, val hasDatedLessons: Boolean, val noticeFlags: Int = 0)
+data class PortalExamCommit(val published: Boolean, val changed: Boolean, val noticeFlags: Int = 0)
 
 interface TkbDao {
     fun scheduleSnapshot(terms: List<Int>): Flow<CachedSchedule>

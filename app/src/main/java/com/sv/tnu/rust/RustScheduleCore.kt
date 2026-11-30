@@ -322,6 +322,19 @@ object RustScheduleCore {
             justSyncedLessonsNotEmpty,
         )
 
+    private external fun nextWidgetLessonNative(dbPath: String, now: Long): Array<String>?
+    private external fun vietnamEventEpochMillisNative(date: String, time: String): Long
+
+    internal data class NextWidgetLesson(val title: String, val details: String, val startsAt: Long)
+
+    internal fun nextWidgetLesson(dbPath: String, now: Long): NextWidgetLesson? {
+        val values = nextWidgetLessonNative(dbPath, now) ?: return null
+        return NextWidgetLesson(values[0], values[1], values[2].toLong())
+    }
+
+    internal fun vietnamEventEpochMillis(date: String, time: String): Long? =
+        vietnamEventEpochMillisNative(date, time).takeIf { it > 0 }
+
     private external fun loadWidgetScheduleNative(
         dbPath: String,
         todayYmd: String,

@@ -337,6 +337,38 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_practiceOrderNative(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_reviewOrderNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    path: JString<'_>,
+    deck: jlong,
+    mode: jint,
+    shuffled: jboolean,
+    seed: jlong,
+) -> jbyteArray {
+    let path = from_java(&mut env, &path);
+    quiz_bytes(&mut env, crate::quiz::review_order_wire(&path, deck, mode, shuffled != 0, seed as u64))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_questionFlagsNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    path: JString<'_>,
+    id: jlong,
+    flag: jint,
+) -> jint {
+    let path = from_java(&mut env, &path);
+    match crate::quiz::question_flags(&path, id, flag) {
+        Ok(flags) => flags,
+        Err(error) => {
+            let _ = env.throw_new("java/lang/IllegalStateException", error);
+            0
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_practicePageNative(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
@@ -1064,14 +1096,18 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustScheduleCore_reminderMessageNati
     let mut fields = fields.into_iter();
     let rows = std::iter::from_fn(|| Some((fields.next()?, fields.next()?))).collect();
     let (summary, message) = crate::reminder_message(rows);
-    let Ok(output) = env.new_object_array(2, "java/lang/String", JObject::null()) else {
+    into_string_array(&mut env, [summary, message])
+}
+
+fn into_string_array<const N: usize>(env: &mut JNIEnv<'_>, values: [String; N]) -> jobjectArray {
+    let Ok(output) = env.new_object_array(N as i32, "java/lang/String", JObject::null()) else {
         return std::ptr::null_mut();
     };
-    for (index, value) in [(0, summary), (1, message)] {
+    for (index, value) in values.into_iter().enumerate() {
         let Ok(value) = env.new_string(value) else {
             return std::ptr::null_mut();
         };
-        if env.set_object_array_element(&output, index, value).is_err() {
+        if env.set_object_array_element(&output, index as i32, value).is_err() {
             return std::ptr::null_mut();
         }
     }
@@ -1362,6 +1398,36 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustScheduleCore_shouldRecoverEmptyT
     u8::from(crate::autosync::should_recover_empty_timetable(
         has_cache != 0, last_attempt, last_success, already_attempted != 0,
     ))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustScheduleCore_nextWidgetLessonNative(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    path: JString<'_>,
+    now: jlong,
+) -> jobjectArray {
+    let path = from_java(&mut env, &path);
+    let date = crate::autosync::today_vietnam_ymd(now);
+    let minutes = ((now.saturating_add(crate::autosync::VIETNAM_OFFSET_MS) / 60_000).rem_euclid(1440)) as i32;
+    let lesson = crate::database::Database::open(path)
+        .and_then(|db| db.next_widget_lesson(&date, minutes)).ok().flatten();
+    let Some((title, date, start, room)) = lesson else { return std::ptr::null_mut(); };
+    let Some(epoch) = crate::autosync::vietnam_event_epoch_millis(&date, &start) else { return std::ptr::null_mut(); };
+    let label = format!("{} · {} · {}", crate::format_dm(&date), start, room);
+    into_string_array(&mut env, [title, label.trim_end_matches(" · ").to_string(), epoch.to_string()])
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustScheduleCore_vietnamEventEpochMillisNative(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    date: JString<'_>,
+    time: JString<'_>,
+) -> jlong {
+    let date = from_java(&mut env, &date);
+    let time = from_java(&mut env, &time);
+    crate::autosync::vietnam_event_epoch_millis(&date, &time).unwrap_or(-1)
 }
 
 #[no_mangle]

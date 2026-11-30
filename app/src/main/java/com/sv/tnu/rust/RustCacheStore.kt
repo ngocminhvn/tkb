@@ -203,7 +203,7 @@ class RustCacheStore private constructor(private var handle: Long, private val f
     override suspend fun commitPortalTimetable(
         hocKy: Int, fromDate: String, payload: ByteArray, useCurrentPeriods: Boolean,
     ): PortalTimetableCommit = read {
-        val changes = syncPortalTimetableNative(handle, hocKy, fromDate, payload, useCurrentPeriods)
+        val changes = syncPortalTimetableWithChangesNative(handle, hocKy, fromDate, payload, useCurrentPeriods)
         val weeks = changes and 1 != 0
         val lessons = changes and 2 != 0
         val periods = changes and 4 != 0
@@ -215,7 +215,7 @@ class RustCacheStore private constructor(private var handle: Long, private val f
                 lessons = if (lessons) listOf(hocKy) else emptyList(),
             )
         }
-        PortalTimetableCommit(changed, changes and 8 != 0)
+        PortalTimetableCommit(changed, changes and 8 != 0, changes ushr 4)
     }
 
     override suspend fun commitPortalExams(hocKy: Int, isGiuaKy: Boolean, exams: List<ExamEntity>): Boolean = read {
@@ -227,16 +227,25 @@ class RustCacheStore private constructor(private var handle: Long, private val f
     override suspend fun commitPortalExamPages(
         hocKy: Int, isGiuaKy: Boolean, pages: List<ByteArray>, today: String,
     ): PortalExamCommit = read {
-        val result = syncPortalExamPagesNative(handle, hocKy, isGiuaKy, pages.toTypedArray(), today)
-        if (result == 2) publishExams(listOf(hocKy))
-        PortalExamCommit(published = result != 0, changed = result == 2)
+        val result = syncPortalExamPagesWithChangesNative(handle, hocKy, isGiuaKy, pages.toTypedArray(), today)
+        val changed = result and 3 == 2
+        if (changed) publishExams(listOf(hocKy))
+        PortalExamCommit(published = result != 0, changed = changed, noticeFlags = result ushr 4)
     }
 
     private external fun syncPortalExamPagesNative(
         handle: Long, semester: Int, midterm: Boolean, pages: Array<ByteArray>, today: String,
     ): Int
 
+    private external fun syncPortalExamPagesWithChangesNative(
+        handle: Long, semester: Int, midterm: Boolean, pages: Array<ByteArray>, today: String,
+    ): Int
+
     private external fun syncPortalTimetableNative(
+        handle: Long, semester: Int, fromDate: String, payload: ByteArray, useCurrentPeriods: Boolean,
+    ): Int
+
+    private external fun syncPortalTimetableWithChangesNative(
         handle: Long, semester: Int, fromDate: String, payload: ByteArray, useCurrentPeriods: Boolean,
     ): Int
     private external fun scheduleSnapshotNative(handle: Long, terms: IntArray, exams: Boolean): ByteArray

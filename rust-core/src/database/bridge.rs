@@ -68,9 +68,9 @@ pub(super) fn commit_portal_timetable(
     periods: &[Period],
     weeks: &[Week],
     lessons: &[Lesson],
-    use_current_periods: bool,
+    policy: (&str, bool),
 ) -> Result<i32> {
-    with_database(handle, |db| db.commit_portal_timetable(semester, periods, weeks, lessons, use_current_periods))
+    with_database(handle, |db| db.commit_portal_timetable(semester, periods, weeks, lessons, policy))
 }
 
 pub(crate) fn notes(handle: i64) -> Result<Vec<u8>> {
@@ -195,7 +195,7 @@ pub(crate) fn commit_exam_pages(
     pages: impl IntoIterator<Item = Result<Vec<u8>>>,
     today: &str,
 ) -> Result<i32> {
-    let today = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let cutoff = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").map_err(|_| rusqlite::Error::InvalidQuery)?;
     let mut seen = std::collections::HashSet::new();
     let mut exams = Vec::new();
     for page in pages {
@@ -218,10 +218,10 @@ pub(crate) fn commit_exam_pages(
             return Ok(0);
         }
         exams.retain(|exam| exam.is_hoan_thi ||
-            !chrono::NaiveDate::parse_from_str(&exam.ngay_thi, "%Y-%m-%d").is_ok_and(|date| date < today));
+            !chrono::NaiveDate::parse_from_str(&exam.ngay_thi, "%Y-%m-%d").is_ok_and(|date| date < cutoff));
         if exams.is_empty() {
             return Ok(1);
         }
-        Ok(if db.commit_portal_exams(semester, midterm, &exams)? { 2 } else { 1 })
+        db.commit_portal_exams(semester, midterm, &exams, today)
     })
 }

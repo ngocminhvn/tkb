@@ -217,6 +217,19 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_executeNative(
 
 #[no_mangle]
 pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalTimetableNative(
+    env: JNIEnv<'_>,
+    receiver: JObject<'_>,
+    handle: jlong,
+    semester: jint,
+    from_date: JString<'_>,
+    payload: jni::objects::JByteArray<'_>,
+    use_current_periods: jni::sys::jboolean,
+) -> jint {
+    Java_com_sv_tnu_rust_RustCacheStore_syncPortalTimetableWithChangesNative(env, receiver, handle, semester, from_date, payload, use_current_periods) & 15
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalTimetableWithChangesNative(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
     handle: jlong,
@@ -233,7 +246,7 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalTimetableNa
         return 0;
     };
     match crate::portal::timetable_database_rows(semester, &date, &payload) {
-        Ok(rows) => match bridge::commit_portal_timetable(handle, semester, &rows.periods, &rows.weeks, &rows.lessons, use_current_periods != 0) {
+        Ok(rows) => match bridge::commit_portal_timetable(handle, semester, &rows.periods, &rows.weeks, &rows.lessons, (&date, use_current_periods != 0)) {
             Ok(changes) => changes | (i32::from(rows.lessons.iter().any(|row| {
                 chrono::NaiveDate::parse_from_str(&row.ngay_hoc, "%Y-%m-%d").is_ok()
             })) << 3),
@@ -251,6 +264,19 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalTimetableNa
 
 #[no_mangle]
 pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalExamPagesNative(
+    env: JNIEnv<'_>,
+    receiver: JObject<'_>,
+    handle: jlong,
+    semester: jint,
+    midterm: jni::sys::jboolean,
+    pages: jni::objects::JObjectArray<'_>,
+    date: JString<'_>,
+) -> jint {
+    Java_com_sv_tnu_rust_RustCacheStore_syncPortalExamPagesWithChangesNative(env, receiver, handle, semester, midterm, pages, date) & 3
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustCacheStore_syncPortalExamPagesWithChangesNative(
     mut env: JNIEnv<'_>,
     _: JObject<'_>,
     handle: jlong,

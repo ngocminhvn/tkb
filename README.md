@@ -7,7 +7,7 @@ Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (ch�
 Ứng dụng Android mã nguồn mở để xem **thời khóa biểu, lịch thi và ghi chú môn học** cho sinh viên Đại học Kỹ thuật Công nghiệp Thái Nguyên (TNUT).
 
 - Lấy dữ liệu theo phiên đăng nhập **trực tiếp** từ [portal.tnut.edu.vn](https://portal.tnut.edu.vn), không qua API/máy chủ trung gian do dự án vận hành.
-- TKB tự lấy danh sách học kỳ TNUT và đồng bộ toàn bộ các kỳ được trả về, không giới hạn số kỳ hay mốc 5 ngày. Mặc định Tất cả; chạm dòng Học kỳ để chọn một hoặc nhiều kỳ chỉ để lọc hiển thị. Lịch rỗng hợp lệ không cảnh báo hoặc xóa cache. Timeline vẫn bắt đầu từ hôm nay.
+- TKB tự lấy danh sách học kỳ TNUT, ưu tiên kỳ hiện tại và bỏ qua những kỳ có ngày kết thúc đã xác minh. Mặc định Tất cả; chạm dòng Học kỳ để chọn một hoặc nhiều kỳ chỉ để lọc hiển thị. Lịch rỗng hợp lệ không cảnh báo hoặc xóa cache. Timeline vẫn bắt đầu từ hôm nay.
 - Lịch thi chưa công bố (API trả thành công nhưng rỗng) không tạo cảnh báo đồng bộ; giữ nguyên lịch thi đã lưu. Chỉ cảnh báo lỗi mạng, HTTP, dữ liệu hoặc ghi cache thực sự.
 - Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Cài đặt hiển thị nhận diện tài khoản SV TNUT, số buổi thi đã lưu và học kỳ hiện tại.
 - Giao diện **Kotlin + Jetpack Compose (Material 3 Expressive 1.5)**, chuyển tab một composition với fade không nảy, tab kính chỉ có một chuyển động, vuốt ngang trên nội dung cả ba tab để chuyển liền kề giống thanh Liquid Glass; bỏ vuốt đổi ngày trên timeline, ngày tròn 36dp, các hàng thao tác đồng bộ tối thiểu 88dp và Liquid Glass giữ nguyên; nghiệp vụ lịch, giao thức dữ liệu TNUT và xử lý gói cập nhật chạy bằng **Rust** qua JNI.
@@ -15,7 +15,7 @@ Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (ch�
 
 > **Dành cho AI/code agent:** Đọc [AGENTS.md](AGENTS.md) trước khi sửa. File này xác định nơi chịu trách nhiệm cho từng tính năng, luồng dữ liệu, các bất biến về SQLite/JNI và bộ test bắt buộc.
 
-Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk **37.1**) cho giao diện Compose, motion và nút morphing với dáng bo góc nhỏ (12–16dp), phản hồi chạm và LoadingIndicator. **Giữ nguyên hình dạng card, hộp thoại và bố cục của build #395**; không áp dụng bo góc tròn quá mức toàn cục. Liquid Glass nguyên bản vẫn làm nền và thanh điều hướng. Widget và hộp thoại hệ thống Android không thay đổi.
+Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk **37.1**) cho giao diện Compose, motion và nút morphing với dáng bo góc nhỏ (12–16dp), phản hồi chạm và LoadingIndicator. **Giữ nguyên hình dạng card, hộp thoại và bố cục của build #395**; không áp dụng bo góc tròn quá mức toàn cục. Liquid Glass nguyên bản vẫn làm nền và thanh điều hướng. Widget thời khóa biểu cũ vẫn có trong danh sách widget Android.
 
 ## Tính năng hiện có
 
@@ -24,11 +24,11 @@ Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk *
 - Xem môn, tiết/giờ, phòng, giảng viên, lớp/nhóm và ghi chú riêng cho buổi học.
 - Đồng bộ lịch học và lịch thi; lịch học chỉ lưu những buổi từ hôm nay trở đi, giữ tuần hiện tại và các tuần tương lai. Xem lịch thi giữa kỳ/cuối kỳ, phân trang dữ liệu portal.
 - Lưu lịch học, lịch thi, ghi chú trên thiết bị, sử dụng lại khi không có mạng.
-- Khi mở app, hiển thị lịch đã lưu trong lúc đồng bộ. Nếu cache trống và lần tự đồng bộ trước chưa thành công, thử lại một lần trong phiên mở app.
-- Nhắc lịch hôm nay/ngày mai theo thiết lập người dùng; widget thời khóa biểu.
+- Khi mở app, hiển thị lịch đã lưu trong lúc đồng bộ. Sau lần đăng nhập đầu, lịch học tự tải mỗi ngày từ 06:30 giờ Việt Nam, lịch thi tự tải theo chu kỳ riêng 24 giờ. Khi tự đồng bộ lỗi, app thử lại tối đa ba lần với khoảng chờ 5, 15 và 30 phút khi đang mở hoặc quay lại ứng dụng. Nút đồng bộ tải cả hai loại lịch.
+- Nhắc lịch hôm nay/ngày mai, thông báo thay đổi lịch theo thiết lập người dùng, widget thời khóa biểu và widget Tiết học tiếp theo. Lịch thi sắp tới có đếm ngược theo giờ Việt Nam.
 - Xem điểm học kỳ, điểm tổng kết hệ 10 / hệ 4, điểm chữ, chi tiết điểm thành phần và điểm tích lũy GPA toàn khóa, lưu cache offline tại tab Thêm.
 - Luyện thi trắc nghiệm offline (import bộ đề DOCX, PDF, TXT, JSON) tại tab Thêm.
-- Chế độ giao diện sáng/tối và kiểm tra/cài đặt bản cập nhật ứng dụng.
+- Chế độ giao diện sáng/tối, tự kiểm tra Release tối đa một lần mỗi 24 giờ và kiểm tra Release/Dev thủ công theo yêu cầu.
 
 ## Sơ đồ kiến trúc
 
@@ -126,7 +126,7 @@ Danh mục TNUT được Rust chuẩn hóa theo ngày Việt Nam. Đồng bộ b
 Rust SQLite mở trực tiếp cơ sở dữ liệu `tkb.db` của các bản dùng Room trước đây.
 Xem [tiến độ và giới hạn kiểm thử](docs/RUST_MIGRATION.md).
 
-Yêu cầu: JDK 17, Android SDK/NDK tương thích, Rust toolchain và `cargo-ndk`. Đứng tại thư mục gốc repository:
+Yêu cầu: JDK 17, Gradle 9.4.1 như CI, Android SDK/NDK tương thích, Rust toolchain và `cargo-ndk`. Đứng tại thư mục gốc repository:
 
 ```bash
 # Kiểm tra mã Rust
@@ -138,7 +138,7 @@ cargo install cargo-ndk --locked
 bash scripts/build-rust-android.sh
 
 # Build APK Release
-./gradlew assembleRelease
+gradle assembleRelease
 ```
 
 `app/build.gradle.kts` **chặn build** nếu thiếu `app/src/main/jniLibs/<ABI>/libtkb_core.so`. Thư mục `jniLibs` chứa đầu ra được tạo từ script, không phải nguồn Rust cần sửa trực tiếp. Xem thêm [rust-core/README.md](rust-core/README.md).
@@ -147,7 +147,7 @@ bash scripts/build-rust-android.sh
 
 - [`build.yml`](.github/workflows/build.yml): chạy tay (bỏ chọn Release = Dev, chọn Release = Release) hoặc marker CI đã cấu hình. Hai kênh đều build R8, Rust 4 ABI và dùng cùng chữ ký/app ID; versionCode vẫn tăng theo run number. Tên phiên bản `1.0.0.<run>dev` hoặc `1.0.0.<run>R`.
 - GitHub Pages giữ bản mới nhất của mỗi kênh. Release dùng đường dẫn `TKB-SV.apk` và `update.json` cũ để các bản đang cài tiếp tục cập nhật; Dev dùng `dev/TKB-SV.apk` và `dev/update.json`. Mỗi lần build chỉ thay kênh được chọn, giữ kênh kia.
-- Trong app: tự kiểm tra ngầm **Release** khi vào màn hình chính; bấm thông tin phiên bản để kiểm tra Release, giữ lâu để kiểm tra Dev. Không hạ versionCode hoặc tự chuyển sang Dev.
+- Trong app: tự kiểm tra ngầm **Release** tối đa một lần mỗi 24 giờ khi vào hoặc quay lại màn hình chính, cả khi lần kiểm tra trước lỗi; bấm thông tin phiên bản để kiểm tra Release, giữ lâu để kiểm tra Dev. Không hạ versionCode hoặc tự chuyển sang Dev.
 - Push README hoặc source thông thường không tự build. Không coi build thành công khi chưa kiểm tra Actions.
 
 ## Bảo mật và giới hạn
@@ -164,7 +164,8 @@ Từ tab **Thêm → Ôn tập**, người dùng có thể import **DOCX, PDF c�
 
 - Các câu thiếu đáp án bắt buộc xác nhận/chọn đáp án trước khi lưu.
 - Bộ đề, câu trả lời gần nhất, điểm số và câu sai lưu trong `quiz.db` qua Rust SQLite. Khi luyện đề, app đọc tối đa 48 câu mỗi trang, nạp trước các trang liền kề và giữ thứ tự câu cùng thứ tự đáp án ổn định trong suốt phiên.
-- `ui/QuizScreen.kt`: thư viện đề, chọn file, xem trước, làm bài, ôn câu sai, xóa đề.
+- Trong **Ôn tập thông minh**, chọn câu sai, câu tự đánh dấu khó, câu đã đánh dấu hoặc thi thử 15/30/60 phút. Thi thử tự nộp khi hết giờ, giữ câu trả lời khi đổi cấu hình màn hình trong phiên Android hiện tại và hiển thị kết quả mà không ghi đè tiến độ luyện tập.
+- `ui/QuizScreen.kt`: thư viện đề, chế độ ôn tập, nhập đề và thi thử. Dấu câu khó và dấu lưu nằm trong bảng bổ sung của `quiz.db`.
 - `quiz/QuizImporter.kt`: SAF sao chép theo khối vào tệp tạm riêng (tối đa 30 MB). Rust đọc TXT theo dòng và xử lý PDF/DOCX/JSON. Tệp tạm được dọn sau khi nhập. Giải nén `word/document.xml` giới hạn 20 MiB và DOCX tối đa 32.768 mục ZIP.
 - `rust-core/src/quiz.rs` + `rust/RustQuizCore.kt`: trích xuất văn bản PDF bằng bộ trích xuất Rust dựa trên `lopdf`, parse DOCX/XML/TXT/JSON, lọc chữ đỏ, wire format nhị phân TKB1, quản lý SQLite quiz.db qua rusqlite.
 - Đã loại bỏ hoàn toàn dependency Java `pdfbox-android`; toàn bộ quy trình đọc tệp, trích xuất text, parse và lưu trữ đều do Rust xử lý.

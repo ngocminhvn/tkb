@@ -6,4 +6,6 @@
     <string name="widget_today">Hôm nay</string>
     <string name="widget_no_lessons">Không có lịch học ngày này</string>
     <string name="widget_open_app">Mở TKB SV</string>
+    <string name="next_lesson_widget">Tiết học tiếp theo</string>
+    <string name="no_next_lesson">Chưa có tiết học sắp tới</string>
 </resources>

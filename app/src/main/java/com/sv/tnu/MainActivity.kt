@@ -70,11 +70,13 @@ class MainActivity : ComponentActivity() {
                             repository = repository,
                             timetableViewModel = timetableVm,
                             onLogout = {
+                                timetableVm.cancelSyncOnLogout()
                                 com.sv.tnu.grades.GradeViewModel.resetSessionSync()
                                 com.sv.tnu.grades.GradeRepository.clearMemoryCache()
                                 repository.clearAvatar()
                                 ScheduleReminders.cancelAll(this@MainActivity)
                                 authStore.clear()
+                                com.sv.tnu.widget.NextLessonWidgetProvider.requestUpdate(this@MainActivity)
                                 navController.navigate("login") {
                                     popUpTo("main") { inclusive = true }
                                 }

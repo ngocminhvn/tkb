@@ -27,6 +27,14 @@ data class QuizDeck(
     val correct: Int,
 )
 
+internal enum class QuizPracticeMode(val code: Int, val label: String) {
+    PRACTICE(0, "Luyện tập"),
+    WRONG(1, "Câu sai"),
+    DIFFICULT(2, "Câu khó"),
+    BOOKMARKED(3, "Đã đánh dấu"),
+    MOCK(4, "Thi thử"),
+}
+
 class QuizStorage(private val context: Context) {
     private val dbPath: String
         get() {
@@ -61,14 +69,18 @@ class QuizStorage(private val context: Context) {
     }
 
     internal suspend fun openPractice(
-        deckId: Long, wrongOnly: Boolean, shuffleQuestions: Boolean, shuffleOptions: Boolean,
+        deckId: Long, mode: QuizPracticeMode, shuffleQuestions: Boolean, shuffleOptions: Boolean,
     ): QuizPracticeSession = withContext(Dispatchers.IO) {
         val seed = Random.nextLong()
         val path = dbPath
-        val (ids, progress) = RustQuizCore.practiceOrder(path, deckId, wrongOnly, shuffleQuestions, seed)
-        QuizPracticeSession(ids, progress, wrongOnly) { page ->
+        val (ids, progress) = RustQuizCore.reviewOrder(path, deckId, mode.code, shuffleQuestions, seed)
+        QuizPracticeSession(ids, progress, mode) { page ->
             RustQuizCore.practicePage(path, page, shuffleOptions, seed)
         }
+    }
+
+    internal suspend fun questionFlags(id: Long, toggle: Int = 0): Int = withContext(Dispatchers.IO) {
+        RustQuizCore.questionFlags(dbPath, id, toggle)
     }
 
     fun saveAnswer(question: QuizQuestion, selected: Set<Int>): Boolean {
@@ -84,11 +96,13 @@ class QuizStorage(private val context: Context) {
 internal class QuizPracticeSession(
     private val ids: LongArray,
     private val progress: ByteArray,
-    private val wrongOnly: Boolean,
+    private val mode: QuizPracticeMode,
     private val load: (LongArray) -> List<QuizQuestion>,
 ) {
     private val mutex = Mutex()
     private val pages = LinkedHashMap<Int, MutableList<QuizQuestion>>(4, 0.75f, true)
+    private val mockSelections = mutableMapOf<Int, Set<Int>>()
+    val mockAnswered: Int get() = mockSelections.size
     val size: Int get() = ids.size
     var correctCount: Int = progress.count { it == 1.toByte() }
         private set
@@ -97,7 +111,11 @@ internal class QuizPracticeSession(
 
     suspend fun questionAt(index: Int): QuizQuestion {
         val question = page(pageAt(index))[index % PAGE_SIZE]
-        return if (wrongOnly && progress[index] < 0) question.copy(selected = null, wasCorrect = null) else question
+        return when {
+            mode == QuizPracticeMode.MOCK -> question.copy(selected = mockSelections[index], wasCorrect = null)
+            mode != QuizPracticeMode.PRACTICE && progress[index] < 0 -> question.copy(selected = null, wasCorrect = null)
+            else -> question
+        }
     }
 
     suspend fun prefetch(index: Int) {
@@ -106,10 +124,21 @@ internal class QuizPracticeSession(
         if (current > 0) page(current - 1)
     }
 
-    suspend fun recordAnswer(index: Int, question: QuizQuestion) = mutex.withLock {
+    fun recordMockSelection(index: Int, question: QuizQuestion, selected: Set<Int>) {
+        val isCorrect = selected.isNotEmpty() && selected == question.correct
+        updateCorrectCount(index, isCorrect)
+        progress[index] = if (isCorrect) 1 else 0
+        if (selected.isEmpty()) mockSelections.remove(index) else mockSelections[index] = selected
+    }
+
+    private fun updateCorrectCount(index: Int, isCorrect: Boolean) {
         val wasCorrect = progress[index] == 1.toByte()
-        val isCorrect = question.wasCorrect == true
         if (wasCorrect != isCorrect) correctCount += if (isCorrect) 1 else -1
+    }
+
+    suspend fun recordAnswer(index: Int, question: QuizQuestion) = mutex.withLock {
+        val isCorrect = question.wasCorrect == true
+        updateCorrectCount(index, isCorrect)
         progress[index] = if (isCorrect) 1 else 0
         val page = pageAt(index)
         pages[page]?.set(index % PAGE_SIZE, question)

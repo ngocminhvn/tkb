@@ -21,8 +21,7 @@ data class SchoolSessionTokens(
     val idpc: String?,
 )
 
-data class ExamSyncResult(val published: Boolean, val changed: Boolean, val issue: String?)
-data class SemesterSyncResult(val timetable: Result<PortalTimetableCommit?>, val exams: ExamSyncResult)
+data class ExamSyncResult(val changed: Boolean, val issue: String?, val failedTypes: Set<Boolean>)
 
 interface SchoolRepository {
     val schoolName: String
@@ -36,12 +35,12 @@ interface SchoolRepository {
     suspend fun liveScheduleTerms(today: String): List<Int>
     suspend fun pruneOldTerms(terms: List<Int>, today: String): Boolean
     suspend fun refreshSemesterCatalog(today: String): Result<Boolean>
-    suspend fun refresh(
-        hocKy: Int, today: String, useCurrentPeriods: Boolean, previousExams: ExamSyncResult?,
-    ): SemesterSyncResult
+    suspend fun refreshTimetable(
+        hocKy: Int, today: String, useCurrentPeriods: Boolean,
+    ): Result<PortalTimetableCommit?>
     suspend fun refreshProfileIfNeeded()
     suspend fun fetchAndSaveAvatar(studentId: String): Result<String?>
-    suspend fun fetchAndSaveExams(hocKy: Int, today: String): ExamSyncResult
+    suspend fun fetchAndSaveExams(hocKy: Int, today: String, types: Set<Boolean>): ExamSyncResult
     fun updateWidget()
     fun clearAvatar()
 }

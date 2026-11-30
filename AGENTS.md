@@ -126,17 +126,12 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 - Portal có thể tái sử dụng `id_tkb` cho nhiều buổi. Rust tạo occurrence ID từ (học kỳ, ID portal, ngày chuẩn hóa, tiết bắt đầu) trước khi encode TKB1T. Trường DB/wire `idTkb` giữ tên nhưng chứa occurrence ID; UI dùng `LessonEntity.occurrenceId` cho key và ghi chú. Migration v4→v5 diễn ra atomically trong `Database::initialize`, ánh xạ ghi chú vào đúng dòng v4 còn tồn tại, giữ ghi chú orphan trong namespace `legacy:v4:`, không fan-out. Không hỗ trợ downgrade APK v4; cần đồng bộ lại để lấy những buổi đã bị ghi đè. Kiểm thử cùng raw ID khác ngày/tiết/kỳ, đồng bộ hai lần, migration notes và rollback.
 
-- Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới cập nhật thời điểm thành công nếu lịch học chưa tải được; lịch học rỗng hợp lệ không tạo cảnh báo. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
-
-- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser` theo trang. Rust chuẩn hóa mốc ngày thật và trạng thái kỳ theo ngày Việt Nam, trả TKB1K. Kỳ đã kết thúc theo mốc hợp lệ được bỏ qua khi gọi portal và lọc danh sách kỳ. Chế độ Tất cả còn hiển thị sự kiện tương lai đã lưu của kỳ cũ. Kỳ đang diễn ra được ưu tiên làm nguồn bảng tiết chung.
-- Chỉ dọn các hàng quá ngày của kỳ cũ sau khi có danh mục đầy đủ, kỳ hiện tại với khoảng ngày hợp lệ và phản hồi lịch học hiện tại có buổi đã xác minh. Giữ các sự kiện tương lai, lịch hoãn, ngày chưa xác định, ghi chú, bảng điểm và bộ đề. Widget được cập nhật một lần sau lô có thay đổi. Reminder đọc lịch theo ngày tại thời điểm phát thông báo.
-
-`TimetableViewModel.refresh` → `SchoolRepository.refresh` → `TnutRepository.refresh`:
-- Tải **bytes gốc** của API lịch học (bộ lọc học kỳ; chưa xác minh server hỗ trợ từ ngày) → `RustPortalCore.mapTimetable` nhận `fromYmd` theo giờ Việt Nam → `rust-core/src/portal.rs` parse/validate dữ liệu nguồn, lọc tuần có ngày kết thúc từ hôm nay và buổi học có ngày từ hôm nay → transaction SQLite ngay trong Rust. Rust so sánh lịch với dữ liệu trước khi ghi và chỉ phát invalidation cho bảng hoặc kỳ có thay đổi. TKB1T giữ định dạng hiện có để đọc snapshot.
-- Đồng bộ lịch thi được kích hoạt độc lập/concurrently; từng loại lịch thi (giữa kỳ/cuối kỳ) tải phân trang; Rust parse, validate, loại trùng → `TkbDao.replaceExamsByType`. Một endpoint lỗi không được xóa lịch loại còn lại.
-- Giao dịch thay dữ liệu **chỉ bắt đầu sau khi** toàn bộ dữ liệu cần thiết đã hợp lệ. Khi lịch trống/lỗi/401 không ghi đè cache tốt bằng danh sách rỗng.
-- Ghi chú `lesson_notes` không thuộc transaction thay timetable. Đừng xóa ghi chú khi cập nhật lessons.
-- Đồng bộ tự động theo mốc 06:30 giờ Việt Nam. Thao tác tải riêng lịch thi dùng lại kết quả từ lô đang chạy khi hai yêu cầu trùng nhau.
+- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser` theo trang. Rust chuẩn hóa mốc học kỳ theo ngày Việt Nam qua TKB1K. Bỏ các kỳ đã kết thúc theo mốc đã xác minh khỏi request portal. Chế độ Tất cả vẫn hiển thị sự kiện tương lai của kỳ cũ nếu cache còn giữ.
+- `TimetableViewModel` chờ đọc cache rồi chạy hai lịch độc lập. `AutoSyncSchedule` giữ nhịp lịch học từ 06:30 Việt Nam và nhịp lịch thi 24 giờ. Lần đăng nhập đầu tự tải ngay. Tự thử lại sau 5, 15, 30 phút trong lifecycle RESUMED. Trong cùng phiên, chỉ thử lại học kỳ và loại lịch thi còn lỗi khi đã xác định được chúng. Nút đồng bộ thủ công chạy cả hai nhánh.
+- Nhánh lịch học gửi bytes TNUT qua `TnutRepository.refreshTimetable` và Rust SQLite. Kỳ hiện tại được xử lý trước để điền bảng tiết dùng chung. Phản hồi lịch học rỗng hoặc không hợp lệ giữ cache. Chỉ dọn các hàng quá ngày của kỳ cũ khi catalog đầy đủ, xác minh được kỳ hiện tại và có buổi học hiện tại hợp lệ.
+- Nhánh lịch thi qua `TnutRepository.fetchAndSaveExams` kiểm tra đủ trang trước khi đưa lô TKB1E vào Rust và commit từng loại giữa/cuối kỳ. Trang lỗi hoặc phản hồi rỗng giữ cache. Lỗi một loại giữ dữ liệu đã commit của loại còn lại.
+- `database/schedule_diff.rs` so sánh dữ liệu trước và sau trong giao dịch SQLite. Các JNI `*WithChangesNative` trả cờ mới, đổi, hủy sau commit. Các JNI cũ tiếp tục trả các giá trị trước đây. Thông báo cần bật trong Cài đặt, có quyền Android và có mốc đồng bộ đầu tiên theo tài khoản, học kỳ và loại lịch. Ghi chú vẫn độc lập với giao dịch thay buổi học.
+- `NextLessonWidgetProvider` là widget tùy chọn bên cạnh widget ngày cũ. Widget lấy tiết sắp tới từ cache Rust theo giờ Việt Nam và làm mới qua báo thức Android khi đến giờ tiết. `ExamCountdown` dùng cùng mốc giờ Việt Nam, bỏ qua lịch thi hoãn và cập nhật ở hàng đang hiển thị.
 
 ### D. JNI và định dạng nhị phân
 
@@ -151,10 +146,7 @@ Khi đồng bộ lịch học, repository chuyển bytes TNUT thẳng vào `Rust
 Rust kiểm tra payload rồi thực hiện transaction SQLite và chỉ báo thành công khi
 commit xong. Các trang lịch thi ở dạng TKB1E đến khi Rust kiểm tra cả lô, loại trùng và commit theo từng loại thi. Lỗi giữa chừng hoặc lịch thi rỗng giữ cache cũ. Timeline dùng `TKB1Y` để nhận chỉ số nguồn, ngày và giờ hiển thị theo một lô. Rust quyết định bước chuyển tuần, điều kiện tự đồng bộ và nội dung kết quả đồng bộ cho ViewModel.
 
-Khi khởi động, đợi đọc cache trước khi quyết định tự đồng bộ. Cache trống sau
-một lần thử thất bại được phép tự thử lại một lần trong ViewModel. Trong lúc
-chờ, giữ lịch nhìn thấy được hoặc hiện chỉ báo tải khi chưa có lịch. Chỉ dọn
-fixture lịch thi cũ khi chưa có dấu hiệu cache đã được đồng bộ từ portal.
+Khi khởi động, đợi đọc cache trước khi quyết định tự đồng bộ. Trong lúc chờ, giữ lịch nhìn thấy được hoặc hiện chỉ báo tải khi chưa có lịch. Khi sửa JNI, kiểm tra cả symbol có sẵn và symbol thêm mới trên bốn ABI. Chỉ dọn fixture lịch thi cũ khi chưa có dấu hiệu cache đã được đồng bộ từ portal.
 
 ## 4. Kiểm tra trước khi commit và push
 
@@ -165,12 +157,12 @@ cargo clippy --manifest-path rust-core/Cargo.toml --all-targets -- -D warnings
 
 # Cần Android SDK/NDK + cargo-ndk, biên dịch native trước khi build APK:
 bash scripts/build-rust-android.sh
-./gradlew assembleRelease
+gradle assembleRelease   # Gradle 9.4.1, cùng phiên bản CI
 ```
 
 - Khi sửa Rust / binary `TKB1` / ABI: chạy `cargo clippy`, Android build và kiểm tra native trên thiết bị/emulator nếu có.
 - Khi sửa Release/update: đối chiếu APK signing, checksum và update metadata; không thay khóa ký.
-- `build.yml` chạy tay hoặc marker CI đã cấu hình; push docs/source thông thường không build. Checkbox Release chọn kênh Release, mặc định Dev. Giữ URL Release cũ, Dev nằm dưới `dev/`; không xóa kênh kia khi deploy Pages. Auto-check chỉ Release; chạm/giữ thông tin phiên bản lần lượt kiểm tra Release/Dev. Không coi commit tài liệu là bản release đã xác minh.
+- `build.yml` chạy tay hoặc marker CI đã cấu hình; push docs/source thông thường không build. Checkbox Release chọn kênh Release, mặc định Dev. Giữ URL Release cũ, Dev nằm dưới `dev/`; không xóa kênh kia khi deploy Pages. Auto-check chỉ Release, tối đa một lần mỗi 24 giờ theo lần thử. Chạm/giữ thông tin phiên bản lần lượt kiểm tra Release/Dev. Không coi commit tài liệu là bản release đã xác minh.
 
 ## 5. Format kết quả bắt buộc khi AI sửa code
 
@@ -197,6 +189,7 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 - Parser câu hỏi và SQLite thuần Rust: `rust-core/src/quiz.rs` đảm nhiệm trích xuất văn bản PDF bằng `pdf-extract` (hỗ trợ đầy đủ Adobe CMap/CID/font matrix và tiếng Việt có dấu), giải nén DOCX ZIP, lọc chữ đỏ, phân tách lựa chọn, định dạng nhị phân `TKB1Q`/`TKB1D`, và CRUD cơ sở dữ liệu `quiz.db` qua `rusqlite`.
 - JNI bridge: `rust/RustQuizCore.kt` và các entry JNI trong `rust-core/src/android.rs`. Được bảo vệ bởi R8 `-keep class com.sv.tnu.rust.RustQuizCore { *; }`.
 - `quiz/QuizStorage.kt` chuyển toàn bộ thao tác sang Rust, tạo/quản lý SQLite `quiz.db` riêng, **không thay đổi** `tkb.db` hoặc migration của lịch học; không mở đồng thời bằng SQLite Android và Rust; không gửi bài lên máy chủ.
+- Hai cờ câu khó và câu đánh dấu lưu trong bảng bổ sung `quiz_question_flags`. Các bộ lọc sai/khó/đánh dấu lấy danh sách câu từ Rust bằng TKB1J. Thi thử đếm ngược bằng đồng hồ monotonic Android, giữ bài trong ViewModel khi xoay màn hình và tách đáp án khỏi `quiz_progress`.
 - Sau khi sửa, test Rust `cargo test --locked --manifest-path rust-core/Cargo.toml`, `cargo clippy`, build Release 4 ABI, so sánh APK size với baseline và thử DOCX chữ đỏ/PDF chữ/PDF scan/TXT/JSON trên thiết bị Android.
 
 

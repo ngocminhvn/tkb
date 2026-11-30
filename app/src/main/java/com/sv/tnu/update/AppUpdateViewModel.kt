@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AppUpdateViewModel(application: Application) : AndroidViewModel(application) {
+    private val checkPreferences = application.getSharedPreferences("app_update", Application.MODE_PRIVATE)
+
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
@@ -47,6 +49,13 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkForUpdate(manual: Boolean = false, channel: UpdateChannel = UpdateChannel.RELEASE) {
         if (_isChecking.value || _downloading.value) return
+        if (!manual) {
+            if (channel != UpdateChannel.RELEASE) return
+            val now = System.currentTimeMillis()
+            val last = checkPreferences.getLong("last_auto_release_check", 0L)
+            if (now - last in 0 until 24L * 60 * 60 * 1000) return
+            checkPreferences.edit().putLong("last_auto_release_check", now).apply()
+        }
         _isChecking.value = true
 
         viewModelScope.launch(Dispatchers.IO) {

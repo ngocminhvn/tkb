@@ -128,6 +128,12 @@ fun SettingsScreen(
     var todayMinutes by remember { mutableStateOf(authStore.todayReminderMinutes) }
     var tomorrowMinutes by remember { mutableStateOf(authStore.tomorrowReminderMinutes) }
     var notificationPermissionDenied by remember { mutableStateOf(false) }
+    var notifyScheduleChanges by remember { mutableStateOf(authStore.notifyScheduleChanges) }
+    val scheduleChangePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifyScheduleChanges = granted
+        authStore.notifyScheduleChanges = granted
+        notificationPermissionDenied = !granted
+    }
     var pendingEnableForTomorrow by remember { mutableStateOf<Boolean?>(null) }
 
     fun setReminderEnabled(tomorrow: Boolean, enabled: Boolean) {
@@ -425,7 +431,7 @@ fun SettingsScreen(
                         .heightIn(min = 64.dp)
                         .expressiveClickable {
                             showExamDialog = true
-                            timetableViewModel.fetchExamsOnly(force = true)
+                            timetableViewModel.fetchExamsOnly()
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -485,6 +491,32 @@ fun SettingsScreen(
                 onToggle = { toggleReminder(true, it) },
                 onPickTime = { pickReminderTime(true) },
             )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AppCardDefaults.shape,
+                colors = AppCardDefaults.colors(),
+                elevation = AppCardDefaults.elevation(),
+                border = AppCardDefaults.border(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Thông báo thay đổi lịch học và lịch thi", modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall)
+                    Switch(checked = notifyScheduleChanges, onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            scheduleChangePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            notifyScheduleChanges = enabled
+                            authStore.notifyScheduleChanges = enabled
+                        }
+                    })
+                }
+            }
             if (notificationPermissionDenied) {
                 Text(
                     text = "Chưa được cấp quyền thông báo. Hãy cho phép thông báo trong cài đặt Android để bật nhắc lịch.",
@@ -779,6 +811,7 @@ fun SettingsScreen(
                                             color = if (isHoan) Color(0xFFFFA000) else Color(0xFFE53935),
                                         )
 
+                                        ExamCountdown(exam)
                                         Spacer(modifier = Modifier.height(3.dp))
 
                                         Text(

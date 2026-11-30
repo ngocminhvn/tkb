@@ -2,6 +2,7 @@
 //! JNI/Flow adapter and installed-APK upgrade tests have been verified.
 //! A connection is owned by one worker; do not run these blocking calls on UI.
 pub(crate) mod bridge;
+mod schedule_diff;
 mod wire;
 mod jni;
 mod records;
@@ -83,6 +84,27 @@ impl Database {
         }
         tx.commit()?;
         Ok(Self { connection })
+    }
+
+    pub(crate) fn next_widget_lesson(
+        &self, now: &str, now_minutes: i32,
+    ) -> Result<Option<(String, String, String, String)>> {
+        let mut stmt = self.connection.prepare(
+            "SELECT l.tenMon, l.ngayHoc, p.gioBatDau, l.maPhong
+             FROM lessons l JOIN periods p ON p.tiet=l.tietBatDau
+             WHERE l.ngayHoc >= ?1 ORDER BY l.ngayHoc, l.tietBatDau, l.idTkb",
+        )?;
+        let mut rows = stmt.query([now])?;
+        while let Some(row) = rows.next()? {
+            let date: String = row.get(1)?;
+            let start: String = row.get(2)?;
+            if chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").is_ok()
+                && crate::parse_hhmm_minutes(&start).is_some_and(|minute| date.as_str() > now || minute > now_minutes)
+            {
+                return Ok(Some((row.get(0)?, date, start, row.get(3)?)));
+            }
+        }
+        Ok(None)
     }
 
     pub fn periods(&self) -> Result<Vec<Period>> {
@@ -378,8 +400,9 @@ impl Database {
         periods: &[Period],
         weeks: &[Week],
         lessons: &[Lesson],
-        use_current_periods: bool,
+        policy: (&str, bool),
     ) -> Result<i32> {
+        let (today, use_current_periods) = policy;
         if weeks.iter().any(|row| row.hoc_ky != semester)
             || lessons.iter().any(|row| row.hoc_ky != semester)
         {
@@ -414,8 +437,10 @@ impl Database {
             tx.execute("DELETE FROM periods", [])?;
             insert(&tx, periods)?;
         }
+        let notice = if lessons_changed { schedule_diff::lessons(&old_lessons, lessons, today) } else { 0 }
+            | if periods_changed && !old_lessons.is_empty() { schedule_diff::CHANGED } else { 0 };
         tx.commit()?;
-        Ok(i32::from(weeks_changed) | (i32::from(lessons_changed) << 1) | (i32::from(periods_changed) << 2))
+        Ok(notice | i32::from(weeks_changed) | (i32::from(lessons_changed) << 1) | (i32::from(periods_changed) << 2))
     }
 
     pub(super) fn commit_portal_exams(
@@ -423,7 +448,8 @@ impl Database {
         semester: i32,
         midterm: bool,
         exams: &[Exam],
-    ) -> Result<bool> {
+        today: &str,
+    ) -> Result<i32> {
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut previous: Vec<Exam> = query(&tx, "WHERE hocKy=?1 AND isGiuaKy=?2 ORDER BY id",
             params![semester, midterm])?;
@@ -435,12 +461,13 @@ impl Database {
         incoming.sort_unstable();
         previous.sort_unstable();
         if previous.iter().eq(incoming) {
-            return Ok(false);
+            return Ok(1);
         }
         tx.execute("DELETE FROM exams WHERE hocKy=?1 AND isGiuaKy=?2", params![semester, midterm])?;
         insert(&tx, exams)?;
+        let notice = schedule_diff::exams(&previous, exams, today);
         tx.commit()?;
-        Ok(true)
+        Ok(2 | notice)
     }
 
     pub fn replace_exams(&mut self, semester: i32, exams: &[Exam]) -> Result<()> {

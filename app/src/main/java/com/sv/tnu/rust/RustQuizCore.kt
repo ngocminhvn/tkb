@@ -52,9 +52,16 @@ object RustQuizCore {
         path: String, ids: LongArray, shuffled: Boolean, seed: Long,
     ): ByteArray
 
-    internal fun practiceOrder(path: String, deck: Long, wrongOnly: Boolean, shuffled: Boolean, seed: Long):
+    private external fun reviewOrderNative(path: String, deck: Long, mode: Int, shuffled: Boolean, seed: Long): ByteArray
+    private external fun questionFlagsNative(path: String, id: Long, toggle: Int): Int
+
+    internal fun questionFlags(path: String, id: Long, toggle: Int): Int = questionFlagsNative(path, id, toggle)
+
+    internal fun reviewOrder(path: String, deck: Long, mode: Int, shuffled: Boolean, seed: Long):
         Pair<LongArray, ByteArray> {
-        val reader = Reader(practiceOrderNative(path, deck, wrongOnly, shuffled, seed), 'J'.code.toByte())
+        val wire = if (mode == 0 || mode == 1) practiceOrderNative(path, deck, mode == 1, shuffled, seed)
+            else reviewOrderNative(path, deck, mode, shuffled, seed)
+        val reader = Reader(wire, 'J'.code.toByte())
         val count = reader.count()
         val ids = LongArray(count)
         val progress = ByteArray(count)

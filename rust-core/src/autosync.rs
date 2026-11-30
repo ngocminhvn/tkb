@@ -1,6 +1,6 @@
 //! Daily auto-sync cutoff for Vietnam (UTC+07:00, no DST in supported modern dates).
 const DAY_MS: i64 = 86_400_000;
-const VIETNAM_OFFSET_MS: i64 = 7 * 3_600_000;
+pub(crate) const VIETNAM_OFFSET_MS: i64 = 7 * 3_600_000;
 const SIX_THIRTY_MS: i64 = (6 * 60 + 30) * 60_000;
 pub fn cutoff_millis(now_millis: i64) -> i64 {
     let local = now_millis.saturating_add(VIETNAM_OFFSET_MS);
@@ -41,4 +41,12 @@ pub fn today_vietnam_ymd(now_millis: i64) -> String {
     chrono::NaiveDate::from_num_days_from_ce_opt((epoch_days + 719_163) as i32)
         .map(|d| d.format("%Y-%m-%d").to_string())
         .unwrap_or_else(|| "1970-01-01".to_string())
+}
+
+
+pub fn vietnam_event_epoch_millis(date: &str, time: &str) -> Option<i64> {
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    let minutes = crate::parse_hhmm_minutes(time)?;
+    Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis()
+        + i64::from(minutes) * 60_000 - VIETNAM_OFFSET_MS)
 }
