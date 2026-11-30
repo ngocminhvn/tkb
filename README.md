@@ -41,7 +41,7 @@ Android UI (Compose)
        ┌──────────────┴──────────────┐
        │                             │
 TNUT HTTP/Authentication        Rust SQLite
-Retrofit + OkHttp               tkb.db (schema v4)
+Retrofit + OkHttp               tkb.db (schema v5)
 TnutApiClient                   cache, lịch thi, ghi chú
 TnutApi / TnutRepository             ▲
        │                             │
@@ -109,7 +109,7 @@ Các đường dẫn rút gọn trong bảng tính từ `app/src/main/java/com/s
 ## Lưu ý kỹ thuật không được phá vỡ
 
 1. `applicationId = com.tkb.sv`, namespace Kotlin `com.sv.tnu`; minSdk 24, targetSdk 35. Đổi ID hoặc chữ ký sẽ ảnh hưởng khả năng cập nhật APK.
-2. SQLite Rust dùng `tkb.db`, **schema version 4**, có migration 1→2→3→4. Không dùng destructive migration, không xóa ghi chú/cache người dùng khi đồng bộ lỗi.
+2. SQLite Rust dùng `tkb.db`, **schema version 5**, có migration 1→2→3→4→5. V5 giữ nguyên cột/index và TKB1, đổi khóa buổi học thành (học kỳ, ID portal, ngày chuẩn hóa, tiết bắt đầu). Ghi chú cũ ánh xạ đúng dòng cache v4 còn tồn tại; ghi chú không có dòng được giữ dưới namespace legacy riêng. Không hỗ trợ hạ về APK v4; sau nâng cấp hãy đồng bộ để khôi phục các buổi đã bị ghi đè. Không dùng destructive migration, không xóa ghi chú/cache người dùng khi đồng bộ lỗi.
 3. Kiểm tra dữ liệu portal **trước** transaction thay lịch. Hai nguồn lịch học và lịch thi độc lập; lỗi một nguồn không được xóa dữ liệu nguồn kia.
 4. Android dùng JNI Rust với kết quả nhị phân `TKB1` (không còn vòng JSON → Rust → JSON); nếu sửa encoder/decoder phải cập nhật **cả hai phía**.
 5. Trường thứ hai chưa được bật vì cache/tài khoản chưa tách theo trường và sinh viên. Đọc [docs/ADDING_SCHOOL.md](docs/ADDING_SCHOOL.md).
@@ -119,7 +119,7 @@ Các đường dẫn rút gọn trong bảng tính từ `app/src/main/java/com/s
 
 Database hiện chạy qua `rusqlite` trong `rust-core/src/database/`, JNI batch
 `TKB1T/TKB1E/TKB1N/TKB1C` và `RustCacheStore` triển khai toàn bộ `TkbDao`.
-Giữ `tkb.db`, schema v4; Kotlin Flow nhận cập nhật sau commit.
+Giữ `tkb.db`, schema v5; Kotlin Flow nhận cập nhật sau commit.
 Rust SQLite mở trực tiếp cơ sở dữ liệu `tkb.db` của các bản dùng Room trước đây.
 Xem [tiến độ và giới hạn kiểm thử](docs/RUST_MIGRATION.md).
 
@@ -160,7 +160,7 @@ Khi nhờ AI chỉnh repo, đưa yêu cầu cụ thể và yêu cầu đọc [AG
 Từ tab **Thêm → Ôn tập**, người dùng có thể import **DOCX, PDF có lớp văn bản, TXT và JSON**, xem trước/chỉnh đáp án, rồi lưu bộ đề và luyện tập không cần Internet. DOCX nhận trực tiếp các lựa chọn có chữ đỏ (định dạng `w:color` trong run); TXT/PDF nhận đáp án dạng `Đáp án: A, C`; JSON nhận `questions[]`, `options[]` và `answer` / `correct`. PDF scan không có lớp chữ cần OCR và không hỗ trợ trong phiên bản này; PDF có chữ màu đỏ hiện **chỉ trích xuất chữ, chưa nhận được màu**.
 
 - Các câu thiếu đáp án bắt buộc xác nhận/chọn đáp án trước khi lưu.
-- Bộ đề, câu trả lời gần nhất, điểm số và câu sai được lưu **riêng** trong `quiz.db` (SQLite Android), không thay đổi `tkb.db` schema v4.
+- Bộ đề, câu trả lời gần nhất, điểm số và câu sai được lưu **riêng** trong `quiz.db` (SQLite Android), không thay đổi `tkb.db` schema v5.
 - `ui/QuizScreen.kt`: thư viện đề, chọn file, xem trước, làm bài, ôn câu sai, xóa đề.
 - `quiz/QuizImporter.kt`: SAF + chuyển thẳng byte DOCX/PDF/TXT/JSON cho Rust xử lý; giới hạn tệp 30 MB.
 - `rust-core/src/quiz.rs` + `rust/RustQuizCore.kt`: trích xuất văn bản PDF bằng pure Rust `pdf-extract`, parse DOCX/XML/TXT/JSON, lọc chữ đỏ, wire format nhị phân TKB1, quản lý SQLite quiz.db qua rusqlite.

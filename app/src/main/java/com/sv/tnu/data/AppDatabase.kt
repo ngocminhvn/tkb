@@ -18,6 +18,7 @@ data class WeekEntity(
 )
 
 data class LessonEntity(
+    // Historical DB/wire field name; since v5 this identifies one occurrence.
     val idTkb: String,
     val hocKy: Int,
     val tuanHocKy: Int,
@@ -32,7 +33,9 @@ data class LessonEntity(
     val tenGiangVien: String,
     val tenLop: String,
     val maNhom: String,
-)
+) {
+    val occurrenceId: String get() = idTkb
+}
 
 data class LessonNoteEntity(
     val lessonId: String,

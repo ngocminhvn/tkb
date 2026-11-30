@@ -15,6 +15,7 @@ const V1: &str = include_str!("v1.sql");
 const V2: &str = include_str!("v2.sql");
 const V3: &str = include_str!("v3.sql");
 const V4: &str = include_str!("v4.sql");
+const V5: &str = include_str!("v5.sql");
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CachedTimetable {
@@ -47,7 +48,7 @@ impl Database {
         // IMMEDIATE serializes version checks and migration against other opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if !(0..=4).contains(&version) {
+        if !(0..=5).contains(&version) {
             return Err(rusqlite::Error::InvalidQuery);
         }
         if version == 0 {
@@ -72,13 +73,12 @@ impl Database {
             tx.execute_batch(V4)?;
         }
         validate_schema(&tx)?;
-        // Room v1-v3 identity hashes describe older schemas. Removing only
-        // this generated metadata makes Room validate the v4 schema and write
-        // its own current hash if an old Room-based v4 APK is installed later.
-        // Preserve an existing v4 identity verbatim.
-        if version < 4 {
+        if version < 5 {
+            // V5 changes key semantics while keeping the same physical tables
+            // and wire layout. An old v4 APK cannot safely write these keys.
+            migrate_lesson_occurrences(&tx)?;
             tx.execute_batch("DROP TABLE IF EXISTS room_master_table")?;
-            tx.pragma_update(None, "user_version", 4)?;
+            tx.pragma_update(None, "user_version", 5)?;
         }
         tx.commit()?;
         Ok(Self { connection })
@@ -340,8 +340,45 @@ impl Database {
     }
 }
 
+/// Rewrite only legacy lesson and note keys, in the caller's migration transaction.
+/// The v4 cache contains at most one row for a raw ID; that exact row is
+/// the only safe destination for its old note. Never infer other occurrences.
+fn migrate_lesson_occurrences(connection: &Connection) -> Result<()> {
+    connection.execute_batch(
+        "CREATE TEMP TABLE lesson_v5_keys(
+            old_id TEXT PRIMARY KEY NOT NULL,
+            new_id TEXT NOT NULL,
+            normalized_date TEXT NOT NULL
+        )",
+    )?;
+    let mut select = connection.prepare(
+        "SELECT idTkb,hocKy,ngayHoc,tietBatDau FROM lessons",
+    )?;
+    let old_rows = select
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i32>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i32>(3)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>>>()?;
+    drop(select);
+    let mut stage = connection.prepare(
+        "INSERT INTO lesson_v5_keys(old_id,new_id,normalized_date) VALUES (?1,?2,?3)",
+    )?;
+    for (raw_id, semester, date, period) in old_rows {
+        let id = crate::portal::lesson_occurrence_id(semester, &raw_id, &date, period);
+        let date = crate::normalize_date(&date);
+        stage.execute(params![raw_id, id, date])?;
+    }
+    drop(stage);
+    connection.execute_batch(V5)
+}
+
 /// Validate required columns, affinities, nullability, PK order and indexes.
-/// Require the exact v4 columns so a Room-based v4 APK can validate on rollback.
+/// V5 retains the exact v4 physical columns and indexes, but uses occurrence IDs.
 fn validate_schema(connection: &Connection) -> Result<()> {
     let expected = Connection::open_in_memory()?;
     for sql in [V1, V2, V3, V4] {

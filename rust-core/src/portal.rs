@@ -93,7 +93,15 @@ struct TimetableRows<'a> {
     lessons: Vec<LessonRow<'a>>,
 }
 
-/// Return entity-shaped JSON after verifying a complete semester timetable.
+/// Stable occurrence identity, not the repeating portal timetable ID.
+/// Length-prefix the normalized date (UTF-8 bytes); the raw portal ID is
+/// the entire remaining suffix, so even IDs containing delimiters are safe.
+pub(crate) fn lesson_occurrence_id(semester: i32, portal_id: &str, date: &str, period: i32) -> String {
+    let date = crate::normalize_date(date);
+    format!("occ:v1:{semester}:{period}:{}:{date}:{portal_id}", date.len())
+}
+
+/// Return entity-shaped data after verifying a complete semester timetable.
 /// Reject empty data before a transaction can replace the offline cache.
 fn timetable_rows<'a>(
     semester: i32,
@@ -152,7 +160,10 @@ fn timetable_rows<'a>(
                 continue;
             }
             lessons.push(LessonRow {
-                id_tkb: lesson.id, hoc_ky: semester, tuan_hoc_ky: week.number,
+                id_tkb: Cow::Owned(lesson_occurrence_id(
+                    semester, &lesson.id, &lesson_date, lesson.first_period,
+                )),
+                hoc_ky: semester, tuan_hoc_ky: week.number,
                 ngay_hoc: lesson_date, thu_kieu_so: lesson.weekday,
                 tiet_bat_dau: lesson.first_period, so_tiet: lesson.period_count,
                 ma_mon: lesson.course_code, ten_mon: lesson.title,

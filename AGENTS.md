@@ -26,7 +26,7 @@ Tài liệu này áp dụng cho **toàn bộ repository `ngocminhvn/tkb`**. Trư
 ### Những điều bắt buộc giữ nguyên, trừ khi yêu cầu có nêu rõ và đã có phương án migrate/test
 
 - Android `applicationId = "com.tkb.sv"`; Kotlin namespace `com.sv.tnu`; chữ ký Release và khả năng cài đè.
-- SQLite `tkb.db`, schema **v4**, migrations 1→2→3→4; ghi chú, lịch học, lịch thi và cache offline đã lưu.
+- SQLite `tkb.db`, schema **v5**, migrations 1→2→3→4→5; ghi chú, lịch học, lịch thi và cache offline đã lưu.
 - Tài khoản/token lưu cục bộ bằng `EncryptedSharedPreferences`; **không log hoặc gửi** password, access/refresh token sang endpoint khác.
 - HTTP đi trực tiếp portal TNUT; không chèn proxy/máy chủ trung gian thu thập thông tin đăng nhập.
 - Hợp đồng JNI, thư viện `libtkb_core.so` cho 4 ABI, format nhị phân **`TKB1`** thống nhất cả Rust/Kotlin.
@@ -124,6 +124,8 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 `LoginViewModel` → `SchoolSession.login` (`TnutSchoolProvider`) → `TnutApi` / `TnutApiClient` → `AuthStore`. Request sau dùng interceptor và authenticator; có xử lý **HTTP 401 thật** lẫn **HTTP 200 chứa logical 401**. Refresh có khóa để tránh đồng thời refresh sai, có đường fallback login bằng credentials đang lưu. Giữ nguyên logic hạn chế retry và không làm mất token cũ khi response thiếu refresh token mới.
 
 ### C. Đồng bộ lịch học/lịch thi
+
+- Portal có thể tái sử dụng `id_tkb` cho nhiều buổi. Rust tạo occurrence ID từ (học kỳ, ID portal, ngày chuẩn hóa, tiết bắt đầu) trước khi encode TKB1T. Trường DB/wire `idTkb` giữ tên nhưng chứa occurrence ID; UI dùng `LessonEntity.occurrenceId` cho key và ghi chú. Migration v4→v5 diễn ra atomically trong `Database::initialize`, ánh xạ ghi chú vào đúng dòng v4 còn tồn tại, giữ ghi chú orphan trong namespace `legacy:v4:`, không fan-out. Không hỗ trợ downgrade APK v4; cần đồng bộ lại để lấy những buổi đã bị ghi đè. Kiểm thử cùng raw ID khác ngày/tiết/kỳ, đồng bộ hai lần, migration notes và rollback.
 
 - Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới cập nhật thời điểm thành công nếu lịch học chưa tải được; lịch học rỗng hợp lệ không tạo cảnh báo. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
 

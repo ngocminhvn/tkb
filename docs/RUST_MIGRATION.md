@@ -1,5 +1,7 @@
 # Rust migration — TKB SV
 
+**Current database: v5.** The v4→v5 upgrade migrates repeated portal lesson IDs to stable occurrence IDs (semester, raw ID, normalized date, first period). Existing notes are mapped only to their cached v4 occurrence, and unmatched notes are retained under a legacy namespace. No change to the physical table columns or TKB1 wire layout. Rollback to a v4 APK is not supported. The v4 migration/rollback checklist below is historical.
+
 ## Portal commits, session policy and timeline batches
 
 The native DAO validates and commits timetable response bytes in one JNI call.

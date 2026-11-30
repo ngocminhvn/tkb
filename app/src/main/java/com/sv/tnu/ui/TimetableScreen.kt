@@ -831,7 +831,7 @@ fun TimetableScreen(
                     val item = dayItems.getOrNull(index)
                     val itemKey = when (item) {
                         null -> "empty-$date"
-                        is ScheduleItem.Lesson -> "$date-lesson-${item.lesson.hocKy}-${item.lesson.idTkb}"
+                        is ScheduleItem.Lesson -> "$date-lesson-${item.lesson.hocKy}-${item.lesson.occurrenceId}"
                         is ScheduleItem.Exam -> "$date-exam-${item.exam.id}-$index"
                     }
                     add(TimetableListRow(date, item, row == first, row + 1 == end, rail, itemKey))
@@ -1159,7 +1159,7 @@ fun TimetableScreen(
                                         lesson = item.lesson,
                                         time = item.timeDisplay,
                                         isToday = row.date == todayStr,
-                                        note = lessonNotes[item.lesson.idTkb].orEmpty(),
+                                        note = lessonNotes[item.lesson.occurrenceId].orEmpty(),
                                         onEditNote = { noteLesson = item.lesson },
                                     )
                                     is ScheduleItem.Exam -> ExamCard(
@@ -1180,10 +1180,10 @@ fun TimetableScreen(
     noteLesson?.let { lesson ->
         LessonNoteDialog(
             lesson = lesson,
-            initialNote = lessonNotes[lesson.idTkb].orEmpty(),
+            initialNote = lessonNotes[lesson.occurrenceId].orEmpty(),
             onDismiss = { noteLesson = null },
             onSave = { note ->
-                viewModel.saveLessonNote(lesson.idTkb, note)
+                viewModel.saveLessonNote(lesson.occurrenceId, note)
                 noteLesson = null
             },
         )
@@ -1417,7 +1417,7 @@ private fun LessonNoteDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    var note by remember(lesson.idTkb, initialNote) { mutableStateOf(initialNote) }
+    var note by remember(lesson.occurrenceId, initialNote) { mutableStateOf(initialNote) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Ghi chú buổi học") },

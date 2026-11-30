@@ -15,7 +15,7 @@ The Rust core provides the platform-independent logic behind the existing Androi
 
 ## Android integration
 
-`src/database/` owns SQLite queries, CRUD and transactions for `tkb.db` v4.
+`src/database/` owns SQLite queries, CRUD and transactions for `tkb.db` v5. The v4→v5 migration rewrites only lesson and note keys to stable per-occurrence IDs; physical columns, indexes and TKB1 layout stay unchanged. Orphan notes use a separate legacy namespace.
 `RustCacheStore` implements the complete Kotlin DAO with bounded binary batches.
 The process-owned facade serves UI, widgets and reminders. Cache Flow reads
 weeks/lessons atomically; note and timetable invalidation are separate.

@@ -1,4 +1,4 @@
-//! Typed rows retain the exact Room v4 column names and SQLite affinities.
+//! Typed rows retain Room v4 physical columns; v5 uses occurrence keys for lessons.
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection, Result, Row};
 
@@ -98,6 +98,7 @@ impl Record for Week {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lesson {
+    /// Stable occurrence key from portal mapping (not the raw portal ID).
     pub id_tkb: String,
     pub hoc_ky: i32,
     pub tuan_hoc_ky: i32,
