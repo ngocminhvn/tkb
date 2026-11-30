@@ -15,6 +15,11 @@ import java.nio.charset.StandardCharsets
  * Kotlin JSON decoding, encoding, or JSON JNI round-trip occurs.
  */
 object RustPortalCore {
+    private external fun semesterCatalogNative(page: Int, today: String, payload: ByteArray): ByteArray
+
+    internal fun semesterCatalog(page: Int, today: String, payload: ByteArray) =
+        PortalBinaryDecoder.decodeSemesterCatalog(semesterCatalogNative(page, today, payload))
+
     init {
         System.loadLibrary("tkb_core")
     }
@@ -277,6 +282,16 @@ object PortalBinaryDecoder {
         fun finish() {
             require(data.available() == 0) { "Unexpected trailing Rust binary bytes" }
         }
+    }
+
+    internal fun decodeSemesterCatalog(bytes: ByteArray): com.sv.tnu.data.SemesterCatalogPage {
+        val reader = Reader(bytes, 'K'.code.toByte())
+        val next = reader.int().takeIf { it > 0 }
+        val windows = List(reader.count(4096)) {
+            com.sv.tnu.data.SemesterWindow(reader.int(), reader.string(), reader.string(), reader.int())
+        }
+        reader.finish()
+        return com.sv.tnu.data.SemesterCatalogPage(windows, next)
     }
 
     /** Database-only extension: TKB1N, count, then UTF-8 id/note and i64 timestamp. */

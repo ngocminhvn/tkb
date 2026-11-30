@@ -3,6 +3,7 @@ package com.sv.tnu
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
@@ -25,8 +26,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val authStore = AuthStore(this)
-        // Restore user-approved alarms after upgrade or normal app start.
-        ScheduleReminders.syncAll(this)
+        // Restore opted-in alarms after the first frame has been drawn.
+        window.decorView.doOnPreDraw { view ->
+            view.post {
+                if (!isDestroyed && authStore.isLoggedIn && (authStore.remindToday || authStore.remindTomorrow)) {
+                    ScheduleReminders.syncAll(this)
+                }
+            }
+        }
         val db = AppDatabase.get(this)
         val schoolSession = SchoolRegistry.forId(authStore.schoolId).open(this, authStore, db.tkbDao())
         val repository = schoolSession.repository

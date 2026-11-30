@@ -57,14 +57,6 @@ class AuthStore(context: Context) {
             .mapNotNull { it.toIntOrNull() }.filter { it > 0 }.toSet()
         set(value) = prefs.edit().putString("selected_semesters", value.sorted().joinToString(",")).apply()
 
-    fun semesterWindows(): List<SemesterWindow> = SemesterSelection.decode(semesterCatalog)
-
-    fun availableSemesters(fallback: Int): List<Int> =
-        SemesterSelection.available(semesterWindows(), fallback)
-
-    fun currentSemester(fallback: Int): Int =
-        SemesterSelection.current(semesterWindows(), com.sv.tnu.rust.RustScheduleCore.todayVietnamYmd(), fallback)
-
     var lastSyncTime: Long
         get() = prefs.getLong(KEY_LAST_SYNC_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC_TIME, value).apply()

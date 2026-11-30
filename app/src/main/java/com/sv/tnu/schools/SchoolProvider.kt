@@ -2,19 +2,18 @@ package com.sv.tnu.schools
 
 import android.content.Context
 import com.sv.tnu.data.AuthStore
-import com.sv.tnu.data.CachedTimetable
+import com.sv.tnu.data.CachedSchedule
+import com.sv.tnu.data.CachedExamCount
 import com.sv.tnu.data.ExamEntity
-import com.sv.tnu.data.LessonEntity
 import com.sv.tnu.data.LessonNoteEntity
-import com.sv.tnu.data.PeriodEntity
+import com.sv.tnu.data.PortalTimetableCommit
 import com.sv.tnu.data.TkbDao
-import com.sv.tnu.data.WeekEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 object SchoolIds { const val TNUT: String = "tnut" }
 
-data class SchoolInfo(val id: String, val displayName: String, val defaultTerm: Int)
+data class SchoolInfo(val id: String, val displayName: String)
 
 data class SchoolSessionTokens(
     val accessToken: String,
@@ -22,29 +21,28 @@ data class SchoolSessionTokens(
     val idpc: String?,
 )
 
-/** UI only reads generic Room entities. School adapters map their own APIs. */
+data class ExamSyncResult(val published: Boolean, val changed: Boolean, val issue: String?)
+data class SemesterSyncResult(val timetable: Result<PortalTimetableCommit?>, val exams: ExamSyncResult)
+
 interface SchoolRepository {
     val schoolName: String
-    val defaultHocKy: Int
     val avatarPath: StateFlow<String?>
     val studentName: StateFlow<String?>
-    /** Report independent exam-sync warnings without losing a successful timetable save. */
-    val lastSyncWarning: StateFlow<String?>
-    fun periodsFlow(): Flow<List<PeriodEntity>>
-    fun weeksFlow(hocKy: Int): Flow<List<WeekEntity>>
-    fun semesterLessonsFlow(hocKy: Int): Flow<List<LessonEntity>>
-    fun examsFlow(hocKy: Int): Flow<List<ExamEntity>>
+    fun scheduleSnapshot(terms: List<Int>): Flow<CachedSchedule>
+    fun examSnapshot(terms: List<Int>): Flow<List<ExamEntity>>
+    fun examCountFlow(terms: List<Int>): Flow<CachedExamCount>
     fun lessonNotesFlow(): Flow<List<LessonNoteEntity>>
-    suspend fun cachedTimetable(hocKy: Int): CachedTimetable
-    fun cachedTimetableFlow(hocKy: Int): Flow<CachedTimetable>
-    suspend fun cachedPeriods(): List<PeriodEntity> = emptyList()
-    suspend fun cachedExams(hocKy: Int): List<ExamEntity> = emptyList()
     suspend fun saveLessonNote(lessonId: String, note: String)
-    suspend fun refreshSemesterCatalog(): Result<Unit> = Result.success(Unit)
-    suspend fun refresh(hocKy: Int): Result<Unit>
-    suspend fun prepareOfflineCache(hocKy: Int)
+    suspend fun liveScheduleTerms(today: String): List<Int>
+    suspend fun pruneOldTerms(terms: List<Int>, today: String): Boolean
+    suspend fun refreshSemesterCatalog(today: String): Result<Boolean>
+    suspend fun refresh(
+        hocKy: Int, today: String, useCurrentPeriods: Boolean, previousExams: ExamSyncResult?,
+    ): SemesterSyncResult
+    suspend fun refreshProfileIfNeeded()
     suspend fun fetchAndSaveAvatar(studentId: String): Result<String?>
-    suspend fun fetchAndSaveExams(hocKy: Int): Result<Unit>
+    suspend fun fetchAndSaveExams(hocKy: Int, today: String): ExamSyncResult
+    fun updateWidget()
     fun clearAvatar()
 }
 

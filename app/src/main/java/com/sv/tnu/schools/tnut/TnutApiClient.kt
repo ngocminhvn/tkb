@@ -4,6 +4,7 @@ import com.sv.tnu.data.AuthStore
 import com.sv.tnu.rust.RustPortalCore
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,11 +19,15 @@ import java.util.concurrent.TimeUnit
 object TnutApiClient {
     const val BASE_URL = "https://portal.tnut.edu.vn/api/"
 
-    // No auth interceptor here: refreshing credentials must never recursively
-    // trigger the same authenticator or logical-401 interceptor.
+    private val transport by lazy {
+        OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).build()
+    }
+
+    // Keep renewal calls on a separate Dispatcher so authenticated calls
+    // awaiting refresh cannot occupy all the renewal request slots.
     private val plainApi: TnutApi by lazy {
-        val plainClient = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
+        val plainClient = transport.newBuilder()
+            .dispatcher(Dispatcher())
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
         Retrofit.Builder()
@@ -101,7 +106,13 @@ object TnutApiClient {
             validSession.accessToken
         }
 
+    private var sessionApi: Pair<AuthStore, TnutApi>? = null
+
+    @Synchronized
     fun create(authStore: AuthStore): TnutApi {
+        val existing = sessionApi
+        if (existing?.first === authStore) return existing.second
+
         // Application interceptors see the response AFTER OkHttp's automatic
         // 401 handling. A synthetic 401 created here cannot reach Authenticator;
         // logical HTTP-200/code-401 responses must be retried explicitly.
@@ -181,7 +192,7 @@ object TnutApiClient {
             level = HttpLoggingInterceptor.Level.BASIC
         }
 
-        val client = OkHttpClient.Builder()
+        val client = transport.newBuilder()
             .addInterceptor(authInterceptor)
             .authenticator(authenticator)
             .addInterceptor(logging)
@@ -194,6 +205,6 @@ object TnutApiClient {
             .baseUrl(BASE_URL)
             .client(client)
             .build()
-            .create(TnutApi::class.java)
+            .create(TnutApi::class.java).also { sessionApi = authStore to it }
     }
 }

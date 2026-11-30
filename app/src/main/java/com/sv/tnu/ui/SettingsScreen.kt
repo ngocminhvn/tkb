@@ -113,7 +113,7 @@ fun SettingsScreen(
     val lastSyncTime by timetableViewModel.lastSyncTime.collectAsState()
     val avatarPath by repository.avatarPath.collectAsState()
     val selectedSemesters by timetableViewModel.selectedSemesters.collectAsState()
-    val exams by timetableViewModel.allExams.collectAsState()
+    val examCount by timetableViewModel.examCount.collectAsState()
     val showExamsOnHome by timetableViewModel.showExamsOnHome.collectAsState()
     val isDarkMode by authStore.isDarkModeFlow.collectAsState()
     val isFetchingExams by timetableViewModel.isFetchingExams.collectAsState()
@@ -392,7 +392,7 @@ fun SettingsScreen(
                             StatItem(
                                 modifier = Modifier.weight(1f),
                                 label = "Lịch thi",
-                                value = "${exams.count { !it.isHoanThi }} buổi",
+                                value = "${examCount.scheduled} buổi",
                             )
                             StatItem(
                                 modifier = Modifier.weight(1f),
@@ -454,8 +454,8 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (!showExamsOnHome) "Đang tắt trên trang chủ"
-                            else if (exams.isEmpty()) "Chưa có lịch thi trong SQL"
-                            else "${exams.count { !it.isHoanThi }} buổi thi • Hiện cùng TKB",
+                            else if (examCount.total == 0) "Chưa có lịch thi trong SQL"
+                            else "${examCount.scheduled} buổi thi • Hiện cùng TKB",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         )
@@ -679,6 +679,8 @@ fun SettingsScreen(
 
         // Hộp thoại hiển thị chi tiết lịch thi học kỳ
         if (showExamDialog) {
+            val cachedExams by timetableViewModel.allExams.collectAsState()
+            val exams = cachedExams.orEmpty()
             AlertDialog(
                 onDismissRequest = { showExamDialog = false },
                 shape = RoundedCornerShape(20.dp),
@@ -690,7 +692,7 @@ fun SettingsScreen(
                     )
                 },
                 text = {
-                    if (isFetchingExams && exams.isEmpty()) {
+                    if (cachedExams == null || (isFetchingExams && exams.isEmpty())) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

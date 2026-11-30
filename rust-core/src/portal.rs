@@ -176,6 +176,73 @@ fn timetable_rows<'a>(
     Ok(TimetableRows { periods, weeks, lessons })
 }
 
+const SEMESTER_PAGE_SIZE: usize = 100;
+pub(crate) const MAX_SEMESTER_TERMS: usize = 4096;
+
+#[derive(Deserialize)]
+struct SemesterCatalogPage {
+    ds_hoc_ky: Vec<Value>,
+    total_pages: Option<Value>,
+}
+
+pub(crate) fn semester_catalog_wire(page: i32, today: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let today = NaiveDate::parse_from_str(today, "%Y-%m-%d")
+        .map_err(|_| "Ngày hiện tại không hợp lệ.".to_string())?;
+    let (rows, total_pages) = if page == 0 {
+        let rows: Vec<Value> = serde_json::from_slice(bytes)
+            .map_err(|_| "Danh sách học kỳ đã lưu không hợp lệ.".to_string())?;
+        (rows, 0)
+    } else {
+        let response: SemesterCatalogPage = parse_envelope(bytes, "danh sách học kỳ")?;
+        (response.ds_hoc_ky, optional_int(response.total_pages))
+    };
+    if rows.len() > MAX_SEMESTER_TERMS || page < 0 || page as usize > MAX_SEMESTER_TERMS / SEMESTER_PAGE_SIZE + 1 {
+        return Err("Danh sách học kỳ quá lớn.".into());
+    }
+    let next = if page == 0 || (total_pages > 0 && page >= total_pages)
+        || (total_pages <= 0 && rows.len() < SEMESTER_PAGE_SIZE) {
+        0
+    } else {
+        page + 1
+    };
+    let date = |row: &Value, key: &str| row.get(key).and_then(Value::as_str)
+        .map(crate::normalize_date)
+        .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok());
+    let mut windows = std::collections::BTreeMap::new();
+    for row in rows {
+        let code = optional_int(row.get("hoc_ky").cloned());
+        if code <= 0 {
+            if page != 0 {
+                return Err("Portal trả mã học kỳ không hợp lệ.".into());
+            }
+            continue;
+        }
+        let start = date(&row, "ngay_bat_dau_hk");
+        let end = date(&row, "ngay_ket_thuc_hk");
+        // An end without a valid start, or reversed bounds, cannot authorize expiry.
+        let status = match start.zip(end) {
+            Some((start, end)) if start <= end && end < today => 2,
+            Some((start, end)) if start <= today && today <= end => 1,
+            Some((start, end)) if today < start && start <= end => 3,
+            _ => 0,
+        };
+        let bounds = (start, end, status);
+        if windows.insert(code, bounds).is_some_and(|previous| previous != bounds) {
+            return Err("Portal trả ngày học kỳ mâu thuẫn.".into());
+        }
+    }
+    let mut out = binary_header(b'K');
+    binary_i32(&mut out, next);
+    binary_count(&mut out, windows.len())?;
+    for (code, (start, end, status)) in windows {
+        binary_i32(&mut out, code);
+        binary_str(&mut out, &start.map(|date| date.to_string()).unwrap_or_default())?;
+        binary_str(&mut out, &end.map(|date| date.to_string()).unwrap_or_default())?;
+        binary_i32(&mut out, status);
+    }
+    Ok(out)
+}
+
 #[derive(Deserialize)]
 struct ExamPage {
     #[serde(rename = "total_pages")]
@@ -468,6 +535,40 @@ pub fn map_timetable_wire(
     let data: Timetable<'_> = parse_envelope(bytes, "thời khóa biểu")?;
     pack_timetable(timetable_rows(semester, data, from_ymd)?)
 }
+pub(crate) struct DatabaseTimetable {
+    pub periods: Vec<crate::database::Period>,
+    pub weeks: Vec<crate::database::Week>,
+    pub lessons: Vec<crate::database::Lesson>,
+}
+
+pub(crate) fn timetable_database_rows(
+    semester: i32,
+    from_ymd: &str,
+    bytes: &[u8],
+) -> Result<DatabaseTimetable, String> {
+    let data: Timetable<'_> = parse_envelope(bytes, "thời khóa biểu")?;
+    let rows = timetable_rows(semester, data, from_ymd)?;
+    if rows.lessons.is_empty() {
+        return Err(format!("Portal trả lịch học rỗng (học kỳ {semester}). Dữ liệu đã lưu được giữ nguyên."));
+    }
+    Ok(DatabaseTimetable {
+        periods: rows.periods.into_iter().map(|row| crate::database::Period {
+            tiet: row.tiet, gio_bat_dau: row.gio_bat_dau.into_owned(), gio_ket_thuc: row.gio_ket_thuc.into_owned(),
+        }).collect(),
+        weeks: rows.weeks.into_iter().map(|row| crate::database::Week {
+            hoc_ky: row.hoc_ky, tuan_hoc_ky: row.tuan_hoc_ky, ngay_bat_dau: row.ngay_bat_dau.into_owned(),
+            ngay_ket_thuc: row.ngay_ket_thuc.into_owned(), thong_tin_tuan: row.thong_tin_tuan.into_owned(),
+        }).collect(),
+        lessons: rows.lessons.into_iter().map(|row| crate::database::Lesson {
+            id_tkb: row.id_tkb.into_owned(), hoc_ky: row.hoc_ky, tuan_hoc_ky: row.tuan_hoc_ky,
+            ngay_hoc: row.ngay_hoc.into_owned(), thu_kieu_so: row.thu_kieu_so, tiet_bat_dau: row.tiet_bat_dau,
+            so_tiet: row.so_tiet, ma_mon: row.ma_mon.into_owned(), ten_mon: row.ten_mon.into_owned(),
+            so_tin_chi: row.so_tin_chi.into_owned(), ma_phong: row.ma_phong.into_owned(),
+            ten_giang_vien: row.ten_giang_vien.into_owned(), ten_lop: row.ten_lop.into_owned(), ma_nhom: row.ma_nhom.into_owned(),
+        }).collect(),
+    })
+}
+
 pub fn map_exam_wire(semester: i32, is_midterm: bool, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let data: ExamPage = parse_envelope(bytes, "lịch thi")?;
     pack_exams(exam_rows(semester, is_midterm, data)?)

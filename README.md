@@ -119,7 +119,10 @@ Các đường dẫn rút gọn trong bảng tính từ `app/src/main/java/com/s
 
 Database hiện chạy qua `rusqlite` trong `rust-core/src/database/`, JNI batch
 `TKB1T/TKB1E/TKB1N/TKB1C` và `RustCacheStore` triển khai toàn bộ `TkbDao`.
-Giữ `tkb.db`, schema v5; Kotlin Flow nhận cập nhật sau commit.
+Giữ `tkb.db`, schema v5. Rust đọc tuần, buổi học và bảng tiết của các học kỳ đang hiển thị trong một transaction, rồi trả snapshot TKB1T cho ViewModel trên luồng nền. Lịch thi và ghi chú có luồng cập nhật riêng. Khi tắt lịch thi ở trang chủ, Cài đặt chỉ đọc số lượng và tải chi tiết khi mở hộp thoại.
+
+Danh mục TNUT được Rust chuẩn hóa theo ngày Việt Nam. Đồng bộ bỏ qua các học kỳ có ngày kết thúc đã xác minh, kể cả khi nhiều học kỳ giao nhau. Chế độ **Tất cả** vẫn hiển thị sự kiện tương lai có trong cache của kỳ cũ. Dọn lịch quá ngày của kỳ cũ chỉ chạy sau khi tải được danh mục đầy đủ, xác định kỳ hiện tại và xác nhận có lịch học mới hợp lệ. Lịch thi hoãn, mục chưa xác minh được ngày, ghi chú, bảng điểm và bộ đề được giữ lại.
+
 Rust SQLite mở trực tiếp cơ sở dữ liệu `tkb.db` của các bản dùng Room trước đây.
 Xem [tiến độ và giới hạn kiểm thử](docs/RUST_MIGRATION.md).
 
@@ -160,10 +163,10 @@ Khi nhờ AI chỉnh repo, đưa yêu cầu cụ thể và yêu cầu đọc [AG
 Từ tab **Thêm → Ôn tập**, người dùng có thể import **DOCX, PDF có lớp văn bản, TXT và JSON**, xem trước/chỉnh đáp án, rồi lưu bộ đề và luyện tập không cần Internet. DOCX nhận trực tiếp các lựa chọn có chữ đỏ (định dạng `w:color` trong run); TXT/PDF nhận đáp án dạng `Đáp án: A, C`; JSON nhận `questions[]`, `options[]` và `answer` / `correct`. PDF scan không có lớp chữ cần OCR và không hỗ trợ trong phiên bản này; PDF có chữ màu đỏ hiện **chỉ trích xuất chữ, chưa nhận được màu**.
 
 - Các câu thiếu đáp án bắt buộc xác nhận/chọn đáp án trước khi lưu.
-- Bộ đề, câu trả lời gần nhất, điểm số và câu sai được lưu **riêng** trong `quiz.db` (SQLite Android), không thay đổi `tkb.db` schema v5.
+- Bộ đề, câu trả lời gần nhất, điểm số và câu sai lưu trong `quiz.db` qua Rust SQLite. Khi luyện đề, app đọc tối đa 48 câu mỗi trang, nạp trước các trang liền kề và giữ thứ tự câu cùng thứ tự đáp án ổn định trong suốt phiên.
 - `ui/QuizScreen.kt`: thư viện đề, chọn file, xem trước, làm bài, ôn câu sai, xóa đề.
-- `quiz/QuizImporter.kt`: SAF + chuyển thẳng byte DOCX/PDF/TXT/JSON cho Rust xử lý; giới hạn tệp 30 MB.
-- `rust-core/src/quiz.rs` + `rust/RustQuizCore.kt`: trích xuất văn bản PDF bằng pure Rust `pdf-extract`, parse DOCX/XML/TXT/JSON, lọc chữ đỏ, wire format nhị phân TKB1, quản lý SQLite quiz.db qua rusqlite.
+- `quiz/QuizImporter.kt`: SAF sao chép theo khối vào tệp tạm riêng (tối đa 30 MB). Rust đọc TXT theo dòng và xử lý PDF/DOCX/JSON. Tệp tạm được dọn sau khi nhập. Giải nén `word/document.xml` giới hạn 20 MiB và DOCX tối đa 32.768 mục ZIP.
+- `rust-core/src/quiz.rs` + `rust/RustQuizCore.kt`: trích xuất văn bản PDF bằng bộ trích xuất Rust dựa trên `lopdf`, parse DOCX/XML/TXT/JSON, lọc chữ đỏ, wire format nhị phân TKB1, quản lý SQLite quiz.db qua rusqlite.
 - Đã loại bỏ hoàn toàn dependency Java `pdfbox-android`; toàn bộ quy trình đọc tệp, trích xuất text, parse và lưu trữ đều do Rust xử lý.
 - Không có endpoint upload đề hoặc API OCR; tệp chỉ được xử lý cục bộ khi người dùng chọn.
 

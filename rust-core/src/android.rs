@@ -204,6 +204,28 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustPortalCore_normalizeUsernameNati
 
 
 #[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustPortalCore_semesterCatalogNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    page: jint,
+    today: JString<'_>,
+    payload: JByteArray<'_>,
+) -> jbyteArray {
+    let today = from_java(&mut env, &today);
+    let Ok(payload) = env.convert_byte_array(&payload) else {
+        return std::ptr::null_mut();
+    };
+    match crate::portal::semester_catalog_wire(page, &today, &payload) {
+        Ok(bytes) => env.byte_array_from_slice(&bytes).map(JByteArray::into_raw)
+            .unwrap_or(std::ptr::null_mut()),
+        Err(message) => {
+            let _ = env.throw_new("java/lang/IllegalStateException", message);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_importQuizNative(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,
@@ -223,6 +245,27 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_importQuizNative(
             .unwrap_or(std::ptr::null_mut()),
         Err(msg) => {
             let _ = env.throw_new("java/lang/IllegalArgumentException", msg);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_importQuizFileNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    path: JString<'_>,
+    file_ext: JString<'_>,
+    default_title: JString<'_>,
+) -> jbyteArray {
+    let path = from_java(&mut env, &path);
+    let ext = from_java(&mut env, &file_ext);
+    let title = from_java(&mut env, &default_title);
+    match crate::quiz::import_quiz_file_wire(std::path::Path::new(&path), &ext, &title) {
+        Ok(wire) => env.byte_array_from_slice(&wire).map(JByteArray::into_raw)
+            .unwrap_or(std::ptr::null_mut()),
+        Err(message) => {
+            let _ = env.throw_new("java/lang/IllegalArgumentException", message);
             std::ptr::null_mut()
         }
     }
@@ -266,6 +309,53 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_loadQuestionsNative(
             std::ptr::null_mut()
         }
     }
+}
+
+fn quiz_bytes(env: &mut JNIEnv<'_>, result: Result<Vec<u8>, String>) -> jbyteArray {
+    match result {
+        Ok(wire) => env.byte_array_from_slice(&wire).map(JByteArray::into_raw)
+            .unwrap_or(std::ptr::null_mut()),
+        Err(message) => {
+            let _ = env.throw_new("java/io/IOException", message);
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_practiceOrderNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    path: JString<'_>,
+    deck: jlong,
+    wrong_only: jboolean,
+    shuffled: jboolean,
+    seed: jlong,
+) -> jbyteArray {
+    let path = from_java(&mut env, &path);
+    quiz_bytes(&mut env, crate::quiz::practice_order_wire(&path, deck, wrong_only != 0, shuffled != 0, seed as u64))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustQuizCore_practicePageNative(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    path: JString<'_>,
+    ids: jni::objects::JLongArray<'_>,
+    shuffled: jboolean,
+    seed: jlong,
+) -> jbyteArray {
+    let path = from_java(&mut env, &path);
+    let result = (|| {
+        let count = env.get_array_length(&ids).map_err(|error| error.to_string())? as usize;
+        if count == 0 || count > crate::quiz::MAX_PRACTICE_PAGE {
+            return Err("Trang câu hỏi không hợp lệ.".into());
+        }
+        let mut values = vec![0; count];
+        env.get_long_array_region(&ids, 0, &mut values).map_err(|error| error.to_string())?;
+        crate::quiz::practice_page_wire(&path, &values, shuffled != 0, seed as u64)
+    })();
+    quiz_bytes(&mut env, result)
 }
 
 #[no_mangle]

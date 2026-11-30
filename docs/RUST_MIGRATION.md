@@ -2,6 +2,27 @@
 
 **Current database: v5.** The v4→v5 upgrade migrates repeated portal lesson IDs to stable occurrence IDs (semester, raw ID, normalized date, first period). Existing notes are mapped only to their cached v4 occurrence, and unmatched notes are retained under a legacy namespace. No change to the physical table columns or TKB1 wire layout. Rollback to a v4 APK is not supported. The v4 migration/rollback checklist below is historical.
 
+## Schedule startup and quiz pagination
+
+The Android timetable starts with an asynchronous, transactionally consistent Rust
+snapshot of periods, weeks and lessons. The native snapshot merges active semesters
+while retaining occurrence identifiers. Exam and note writes publish separate
+invalidations. The timeline is prepared in the ViewModel on a worker dispatcher.
+TKB1K carries normalized semester metadata. TKB1J carries question IDs and progress
+for a practice session, whose pages reuse TKB1Q.
+
+Portal timetable writes compare each table in the transaction and skip identical
+content. Exam comparison ignores SQLite-assigned row IDs and portal row order. Old
+semester cleanup needs a complete catalog and a confirmed current timetable.
+SQLite schema v5, its migration chain, and the existing journal and durability
+settings are retained.
+
+Quiz import passes a private temporary file to Rust. TXT is read a line at a time,
+while PDF uses the bounded Rust reader and DOCX expansion uses a bounded inflater.
+Quiz practice batches 48 questions and prefetches the neighboring pages. The
+session keeps only IDs and compact progress for the full deck. Saving an answer
+updates the one existing progress row.
+
 ## Portal commits, session policy and timeline batches
 
 The native DAO validates and commits timetable response bytes in one JNI call.

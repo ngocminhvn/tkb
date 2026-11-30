@@ -82,7 +82,9 @@ import com.sv.tnu.quiz.QuizImportResult
 import com.sv.tnu.quiz.QuizImporter
 import com.sv.tnu.quiz.QuizQuestion
 import com.sv.tnu.quiz.QuizStorage
+import com.sv.tnu.quiz.QuizPracticeSession
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,7 +109,8 @@ fun QuizScreen(
     var imported by remember { mutableStateOf<QuizImportResult?>(null) }
     var deckName by remember { mutableStateOf("") }
     var showMissingOnly by remember { mutableStateOf(false) }
-    var questions by remember { mutableStateOf<List<QuizQuestion>>(emptyList()) }
+    var practice by remember { mutableStateOf<QuizPracticeSession?>(null) }
+    var practiceQuestion by remember { mutableStateOf<QuizQuestion?>(null) }
     var currentIndex by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var markedCorrect by remember { mutableStateOf<Boolean?>(null) }
@@ -178,13 +181,23 @@ fun QuizScreen(
 
     fun returnToLibrary() {
         page = QuizPage.LIBRARY
-        questions = emptyList()
+        practice = null
+        practiceQuestion = null
         imported = null
         selected = emptySet()
         markedCorrect = null
         showFinishExamDialog = false
         showWrongDeckPicker = false
         refreshLibrary()
+    }
+
+    suspend fun showPracticeQuestion(session: QuizPracticeSession, index: Int) {
+        val question = session.questionAt(index)
+        if (practice !== session) return
+        currentIndex = index
+        practiceQuestion = question
+        selected = question.selected.orEmpty()
+        markedCorrect = question.wasCorrect
     }
 
     fun openPractice(
@@ -197,33 +210,33 @@ fun QuizScreen(
             busy = true
             error = null
             try {
-                val finalQuestions = withContext(Dispatchers.IO) {
-                    storage.preparePracticeSession(deck.id, wrongOnly, shuffle, shuffleOpts)
-                }
-                if (finalQuestions.isEmpty()) {
+                val session = storage.openPractice(deck.id, wrongOnly, shuffle, shuffleOpts)
+                if (session.size == 0) {
                     error = if (wrongOnly) "Chưa có câu trả lời sai để ôn lại." else "Bộ đề chưa có câu hỏi."
                 } else {
-                    // Retry is a new attempt. Keep previous mistakes in SQLite
-                    // until each question gets an updated answer.
-                    val sessionQuestions = if (wrongOnly) {
-                        finalQuestions.map { it.copy(selected = null, wasCorrect = null) }
-                    } else {
-                        finalQuestions
-                    }
-                    questions = sessionQuestions
-                    currentIndex = 0
-                    selected = sessionQuestions[0].selected ?: emptySet()
-                    markedCorrect = sessionQuestions[0].wasCorrect
+                    practice = session
+                    showPracticeQuestion(session, 0)
                     page = QuizPage.PRACTICE
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                error = if (wrongOnly && e.message?.contains("Không có câu hỏi hợp lệ") == true) {
-                    "Chưa có câu trả lời sai để ôn lại."
-                } else {
-                    e.message ?: "Không mở được bộ đề"
-                }
+                error = e.message ?: "Không mở được bộ đề"
             } finally {
                 busy = false
+            }
+        }
+    }
+
+    val practicePage = practice?.pageAt(currentIndex)
+    LaunchedEffect(practice, practicePage, page) {
+        if (page == QuizPage.PRACTICE) {
+            try {
+                practice?.prefetch(currentIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A foreground read retries if this page is later requested.
             }
         }
     }
@@ -366,8 +379,8 @@ fun QuizScreen(
     }
 
     if (showFinishExamDialog) {
-        val total = questions.size
-        val correctCount = questions.count { it.wasCorrect == true }
+        val total = practice?.size ?: 0
+        val correctCount = practice?.correctCount ?: 0
         val minutes = elapsedSeconds / 60
         val seconds = elapsedSeconds % 60
         AlertDialog(
@@ -903,8 +916,25 @@ fun QuizScreen(
                     }
                 }
                 QuizPage.PRACTICE -> {
-                    if (questions.isNotEmpty()) {
-                        val question = questions[currentIndex]
+                    val session = practice
+                    val question = practiceQuestion
+                    if (session != null && question != null) {
+                        val lastIndex = session.size - 1
+
+                        fun moveToQuestion(index: Int) {
+                            answerPending = true
+                            scope.launch {
+                                try {
+                                    showPracticeQuestion(session, index)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Không đọc được câu hỏi"
+                                } finally {
+                                    answerPending = false
+                                }
+                            }
+                        }
 
                         fun submitAnswer(choices: Set<Int>, advanceAfterSave: Boolean = false) {
                             if (answerPending || choices.isEmpty()) return
@@ -915,31 +945,26 @@ fun QuizScreen(
                                     val toSave = question.originalIndices?.let { orig ->
                                         choices.map { orig[it] }.toSet()
                                     } ?: choices
-                                    withContext(Dispatchers.IO) {
+                                    val isCorrect = withContext(Dispatchers.IO) {
                                         storage.saveAnswer(question, toSave)
                                     }
-                                    val isCorrect = question.correct.isNotEmpty() && choices == question.correct
                                     markedCorrect = if (autoGrade || !advanceAfterSave) isCorrect else null
-                                    questions = questions.toMutableList().also {
-                                        it[answeredIndex] = question.copy(
-                                            selected = choices, wasCorrect = isCorrect,
-                                        )
-                                    }
-                                    refreshLibrary()
+                                    val answered = question.copy(selected = choices, wasCorrect = isCorrect)
+                                    session.recordAnswer(answeredIndex, answered)
+                                    practiceQuestion = answered
                                     if (advanceAfterSave && page == QuizPage.PRACTICE) {
                                         // Show feedback briefly, and advance only after persistence.
                                         delay(if (autoGrade) 650L else 150L)
                                         if (page == QuizPage.PRACTICE && currentIndex == answeredIndex) {
-                                            if (answeredIndex == questions.lastIndex) {
+                                            if (answeredIndex == lastIndex) {
                                                 showFinishExamDialog = true
                                             } else {
-                                                currentIndex = answeredIndex + 1
-                                                val next = questions[currentIndex]
-                                                selected = next.selected ?: emptySet()
-                                                markedCorrect = next.wasCorrect
+                                                showPracticeQuestion(session, answeredIndex + 1)
                                             }
                                         }
                                     }
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     error = e.message ?: "Không lưu được đáp án"
                                 } finally {
@@ -960,7 +985,7 @@ fun QuizScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Câu " + (currentIndex + 1) + "/" + questions.size,
+                                    "Câu " + (currentIndex + 1) + "/" + session.size,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
@@ -1064,12 +1089,7 @@ fun QuizScreen(
                                         modifier = Modifier.weight(1f),
                                         enabled = !answerPending,
                                         shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
-                                        onClick = {
-                                            currentIndex--
-                                            val prev = questions[currentIndex]
-                                            selected = prev.selected ?: emptySet()
-                                            markedCorrect = prev.wasCorrect
-                                        },
+                                        onClick = { moveToQuestion(currentIndex - 1) },
                                     ) { Text("Câu trước") }
                                 }
                                 Button(
@@ -1077,18 +1097,15 @@ fun QuizScreen(
                                     enabled = !answerPending,
                                     shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
                                     onClick = {
-                                        if (currentIndex == questions.lastIndex) {
+                                        if (currentIndex == lastIndex) {
                                             showFinishExamDialog = true
                                         } else {
-                                            currentIndex++
-                                            val next = questions[currentIndex]
-                                            selected = next.selected ?: emptySet()
-                                            markedCorrect = next.wasCorrect
+                                            moveToQuestion(currentIndex + 1)
                                         }
                                     },
                                 ) {
                                     Text(
-                                        if (currentIndex == questions.lastIndex) "Kết thúc" else "Câu tiếp theo",
+                                        if (currentIndex == lastIndex) "Kết thúc" else "Câu tiếp theo",
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }

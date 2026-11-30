@@ -23,6 +23,11 @@ object RustQuizCore {
         defaultTitle: String,
     ): ByteArray
 
+    private external fun importQuizFileNative(path: String, fileExt: String, defaultTitle: String): ByteArray
+
+    fun importQuizFile(path: String, fileExt: String, defaultTitle: String): ByteArray =
+        importQuizFileNative(path, fileExt, defaultTitle)
+
     private external fun listDecksNative(dbPath: String): ByteArray
 
     private external fun loadQuestionsNative(
@@ -38,6 +43,30 @@ object RustQuizCore {
         shuffleQuestions: Boolean,
         shuffleOptions: Boolean,
     ): ByteArray
+
+    private external fun practiceOrderNative(
+        path: String, deck: Long, wrongOnly: Boolean, shuffled: Boolean, seed: Long,
+    ): ByteArray
+
+    private external fun practicePageNative(
+        path: String, ids: LongArray, shuffled: Boolean, seed: Long,
+    ): ByteArray
+
+    internal fun practiceOrder(path: String, deck: Long, wrongOnly: Boolean, shuffled: Boolean, seed: Long):
+        Pair<LongArray, ByteArray> {
+        val reader = Reader(practiceOrderNative(path, deck, wrongOnly, shuffled, seed), 'J'.code.toByte())
+        val count = reader.count()
+        val ids = LongArray(count)
+        val progress = ByteArray(count)
+        for (index in ids.indices) {
+            ids[index] = reader.long()
+            progress[index] = reader.byte().toByte()
+        }
+        return ids to progress
+    }
+
+    internal fun practicePage(path: String, ids: LongArray, shuffled: Boolean, seed: Long): List<QuizQuestion> =
+        decodeQuestions(practicePageNative(path, ids, shuffled, seed))
 
     private external fun saveDeckNative(
         dbPath: String,

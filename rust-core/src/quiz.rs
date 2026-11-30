@@ -3,7 +3,10 @@
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -269,131 +272,109 @@ fn append_to_option(option: &mut String, text: &str) {
     option.push_str(text);
 }
 
-fn split_inline_source_lines(lines: &[SourceLine]) -> Vec<SourceLine> {
-    let mut result = Vec::with_capacity(lines.len());
-    for line in lines {
-        let text = line.text.trim();
-        if text.is_empty() {
-            continue;
+fn split_inline_source_line(text: &str) -> impl Iterator<Item = &str> {
+    let text = text.trim();
+    let cuts = text.char_indices().filter_map(|(index, ch)| {
+        if index == 0 || !matches!(ch.to_ascii_uppercase(), 'A'..='H') {
+            return None;
         }
-        let chars: Vec<char> = text.chars().collect();
-        let text_len = chars.len();
-        let mut cuts = vec![0];
-        for i in 0..text_len {
-            let c = chars[i];
-            if c.is_ascii_alphabetic() {
-                let upper = c.to_ascii_uppercase();
-                if ('A'..='H').contains(&upper) && i + 1 < text_len && chars[i + 1] == '.' {
-                    let is_space = if i + 2 < text_len {
-                        chars[i + 2].is_whitespace() || chars[i + 2] == '\u{00a0}'
-                    } else {
-                        true
-                    };
-                    if is_space && i > 0 {
-                        cuts.push(i);
-                    }
-                }
-            }
-        }
-        cuts.push(text_len);
-        cuts.sort_unstable();
-        cuts.dedup();
-        for w in cuts.windows(2) {
-            let chunk: String = chars[w[0]..w[1]].iter().collect();
-            let trimmed = chunk.trim();
-            if !trimmed.is_empty() {
-                result.push(SourceLine {
-                    text: trimmed.to_string(),
-                    red: line.red,
-                });
-            }
-        }
-    }
-    result
+        let tail = text.get(index + 1..)?.strip_prefix('.')?;
+        tail.chars().next().is_none_or(char::is_whitespace).then_some(index)
+    });
+    let mut start = 0;
+    cuts.chain(std::iter::once(text.len())).map(move |end| {
+        let value = text[start..end].trim();
+        start = end;
+        value
+    }).filter(|value| !value.is_empty())
 }
 
 /// Core question parser from parsed source lines with red formatting metadata.
 pub fn parse_source_lines(lines: &[SourceLine]) -> Result<Vec<QuizQuestion>, String> {
-    if lines.len() > 100_000 {
-        return Err("Tệp quá nhiều dòng".into());
-    }
-    let preprocessed = split_inline_source_lines(lines);
+    parse_source(lines.iter().map(|line| Ok((Cow::Borrowed(line.text.as_str()), line.red))))
+}
+
+fn parse_source<'a>(
+    lines: impl IntoIterator<Item = Result<(Cow<'a, str>, bool), String>>,
+) -> Result<Vec<QuizQuestion>, String> {
     let mut questions = Vec::new();
     let mut prompt = String::new();
     let mut options: Vec<Option<String>> = Vec::new();
     let mut correct = BTreeSet::new();
     let mut active_option = None;
 
-    for line in &preprocessed {
-        let text = line.text.trim();
-        if text.is_empty() {
-            continue;
+    for (index, line) in lines.into_iter().enumerate() {
+        if index >= 100_000 {
+            return Err("Tệp quá nhiều dòng".into());
         }
-        if let Some(header) = question_header(text) {
-            save_question(
-                &mut questions,
-                &mut prompt,
-                &mut options,
-                &mut correct,
-                &mut active_option,
-            );
-            prompt.push_str(header);
-            continue;
-        }
-        if let Some(answer) = explicit_answers(text) {
-            correct.extend(letters_to_indices(answer, options.len()));
-            continue;
-        }
-        if let Some((index, content)) = option_prefix(text) {
-            if !prompt.is_empty() && index < 8 {
-                let has_any_option = options.iter().any(Option::is_some);
-                let valid_start = if !has_any_option {
-                    index <= 1
-                } else {
-                    let max_existing = options.iter().rposition(Option::is_some).unwrap_or(0);
-                    index <= max_existing + 2
-                };
+        let (line, red) = line?;
+        for text in split_inline_source_line(&line) {
+            if let Some(header) = question_header(text) {
+                save_question(
+                    &mut questions,
+                    &mut prompt,
+                    &mut options,
+                    &mut correct,
+                    &mut active_option,
+                );
+                prompt.push_str(header);
+                continue;
+            }
+            if let Some(answer) = explicit_answers(text) {
+                correct.extend(letters_to_indices(answer, options.len()));
+                continue;
+            }
+            if let Some((index, content)) = option_prefix(text) {
+                if !prompt.is_empty() && index < 8 {
+                    let has_any_option = options.iter().any(Option::is_some);
+                    let valid_start = if !has_any_option {
+                        index <= 1
+                    } else {
+                        let max_existing = options.iter().rposition(Option::is_some).unwrap_or(0);
+                        index <= max_existing + 2
+                    };
 
-                if valid_start {
-                    // Bare letters can also be code variables. Treat them as an
-                    // answer label only when there is no active answer yet.
-                    let bare_letter = text.len() == 1;
-                    if !(bare_letter && active_option.is_some()) {
-                        if options.len() <= index {
-                            options.resize(index + 1, None);
-                        }
-                        if options[index].is_none() {
-                            options[index] = Some(content.to_string());
-                            active_option = Some(index);
-                            if line.red {
-                                correct.insert(index);
+                    if valid_start {
+                        // Bare letters can also be code variables. Treat them as an
+                        // answer label only when there is no active answer yet.
+                        let bare_letter = text.len() == 1;
+                        if !(bare_letter && active_option.is_some()) {
+                            if options.len() <= index {
+                                options.resize(index + 1, None);
                             }
-                            continue;
+                            if options[index].is_none() {
+                                options[index] = Some(content.to_string());
+                                active_option = Some(index);
+                                if red {
+                                    correct.insert(index);
+                                }
+                                continue;
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Filter out page numbers or header/footer noise, BUT do not drop answer numbers when an option is waiting for content
-        let active_option_empty = active_option
-            .and_then(|idx| options.get(idx))
-            .and_then(|opt| opt.as_ref())
-            .is_some_and(|s| s.trim().is_empty());
+            // Filter out page numbers or header/footer noise, BUT do not drop answer numbers when an option is waiting for content
+            let active_option_empty = active_option
+                .and_then(|idx| options.get(idx))
+                .and_then(|opt| opt.as_ref())
+                .is_some_and(|s| s.trim().is_empty());
 
-        if !prompt.is_empty() && !active_option_empty && is_standalone_page_number_or_footer(text) {
-            continue;
-        }
-
-        if let Some(index) = active_option {
-            if let Some(Some(option)) = options.get_mut(index) {
-                append_to_option(option, text);
-                if line.red {
-                    correct.insert(index);
-                }
+            if !prompt.is_empty() && !active_option_empty && is_standalone_page_number_or_footer(text) {
+                continue;
             }
-        } else {
-            append_to_prompt(&mut prompt, text);
+
+            if let Some(index) = active_option {
+                if let Some(Some(option)) = options.get_mut(index) {
+                    append_to_option(option, text);
+                    if red {
+                        correct.insert(index);
+                    }
+                }
+            } else {
+                append_to_prompt(&mut prompt, text);
+            }
         }
     }
     save_question(
@@ -522,12 +503,12 @@ fn decompress_entry(
             Ok(compressed.to_vec())
         }
         8 => {
-            let decompressed = miniz_oxide::inflate::decompress_to_vec(compressed)
-                .map_err(|e| format!("Lỗi giải nén document.xml: {e:?}"))?;
-            if decompressed.len() > MAX_DOC_XML {
-                return Err("word/document.xml sau giải nén vượt quá 20MB".into());
-            }
-            Ok(decompressed)
+            miniz_oxide::inflate::decompress_to_vec_with_limit(compressed, MAX_DOC_XML)
+                .map_err(|error| match error.status {
+                    miniz_oxide::inflate::TINFLStatus::HasMoreOutput =>
+                        "word/document.xml sau giải nén vượt quá 20MB".into(),
+                    _ => "Lỗi giải nén document.xml".into(),
+                })
         }
         other => Err(format!("Phương thức nén zip không hỗ trợ: {other}")),
     }
@@ -540,13 +521,13 @@ fn read_local_zip_entry(
     comp_size: usize,
     uncomp_size: usize,
 ) -> Result<Vec<u8>, String> {
-    if local_offset + 30 > zip_bytes.len() || &zip_bytes[local_offset..local_offset + 4] != b"PK\x03\x04" {
+    if zip_bytes.len() < 30 || local_offset > zip_bytes.len() - 30 || &zip_bytes[local_offset..local_offset + 4] != b"PK\x03\x04" {
         return Err("Tiêu đề local zip không hợp lệ".into());
     }
     let name_len = u16::from_le_bytes([zip_bytes[local_offset + 26], zip_bytes[local_offset + 27]]) as usize;
     let extra_len = u16::from_le_bytes([zip_bytes[local_offset + 28], zip_bytes[local_offset + 29]]) as usize;
     let data_start = local_offset + 30 + name_len + extra_len;
-    if data_start + comp_size > zip_bytes.len() {
+    if data_start > zip_bytes.len() || comp_size > zip_bytes.len() - data_start {
         return Err("Dữ liệu tệp zip bị cắt ngắn".into());
     }
     let compressed_data = &zip_bytes[data_start..data_start + comp_size];
@@ -555,8 +536,13 @@ fn read_local_zip_entry(
 
 fn scan_local_zip_headers(zip_bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = 0;
+    let mut entries = 0;
     while i + 30 <= zip_bytes.len() {
         if &zip_bytes[i..i + 4] == b"PK\x03\x04" {
+            entries += 1;
+            if entries > MAX_DOCX_ZIP_ENTRIES {
+                return Err("DOCX có quá nhiều mục ZIP".into());
+            }
             let comp_method = u16::from_le_bytes([zip_bytes[i + 8], zip_bytes[i + 9]]);
             let comp_size = u32::from_le_bytes([
                 zip_bytes[i + 18],
@@ -577,19 +563,22 @@ fn scan_local_zip_headers(zip_bytes: &[u8]) -> Result<Vec<u8>, String> {
                 let name = &zip_bytes[name_start..name_start + name_len];
                 if name == b"word/document.xml" {
                     let data_start = name_start + name_len + extra_len;
-                    if data_start + comp_size <= zip_bytes.len() && comp_size > 0 {
+                    if data_start <= zip_bytes.len() && comp_size > 0 && comp_size <= zip_bytes.len() - data_start {
                         let data = &zip_bytes[data_start..data_start + comp_size];
                         return decompress_entry(data, comp_method, uncomp_size);
                     }
                 }
             }
-            i += 30 + name_len + extra_len + comp_size;
+            let data_start = name_start + name_len + extra_len;
+            i = data_start.saturating_add(comp_size).min(zip_bytes.len());
         } else {
             i += 1;
         }
     }
     Err("Không tìm thấy word/document.xml trong DOCX".into())
 }
+
+const MAX_DOCX_ZIP_ENTRIES: usize = 32_768;
 
 pub fn extract_docx_xml(zip_bytes: &[u8]) -> Result<Vec<u8>, String> {
     if zip_bytes.len() < 22 {
@@ -623,7 +612,10 @@ pub fn extract_docx_xml(zip_bytes: &[u8]) -> Result<Vec<u8>, String> {
             zip_bytes[pos + 19],
         ]) as usize;
 
-        if cd_offset + cd_size <= zip_bytes.len() {
+        if total_entries > MAX_DOCX_ZIP_ENTRIES {
+            return Err("DOCX có quá nhiều mục ZIP".into());
+        }
+        if cd_offset <= zip_bytes.len() && cd_size <= zip_bytes.len() - cd_offset {
             let mut curr = cd_offset;
             for _ in 0..total_entries {
                 if curr + 46 > zip_bytes.len() || &zip_bytes[curr..curr + 4] != b"PK\x01\x02" {
@@ -946,18 +938,14 @@ pub fn extract_pdf_text(pdf_bytes: &[u8]) -> Result<String, String> {
     Ok(lines.into_iter().map(|l| l.text).collect::<Vec<_>>().join("\n"))
 }
 
+fn plain_quiz_line(line: &str) -> bool {
+    let text = line.trim();
+    !text.is_empty() && !text.eq_ignore_ascii_case("chỉnh sửa bằng wps office")
+}
+
 pub fn parse_plain_text(text: &str) -> Result<Vec<QuizQuestion>, String> {
-    let lines: Vec<SourceLine> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .filter(|l| !l.eq_ignore_ascii_case("chỉnh sửa bằng wps office"))
-        .map(|l| SourceLine {
-            text: l.to_string(),
-            red: false,
-        })
-        .collect();
-    parse_source_lines(&lines)
+    parse_source(text.lines().filter(|line| plain_quiz_line(line))
+        .map(|line| Ok((Cow::Borrowed(line), false))))
 }
 
 pub fn import_quiz(
@@ -968,12 +956,7 @@ pub fn import_quiz(
     let questions = match file_ext.to_lowercase().as_str() {
         "docx" => parse_docx_bytes(file_bytes)?,
         "pdf" => {
-            let lines = crate::pdf_extract::extract_source_lines_from_mem(file_bytes)
-                .map_err(|e| format!("Không thể đọc tệp PDF: {e}"))?;
-            if lines.is_empty() {
-                return Err("PDF không có lớp văn bản. Bản scan cần OCR và chưa được hỗ trợ.".into());
-            }
-            parse_source_lines(&lines)?
+            pdf_questions(crate::pdf_extract::extract_source_lines_from_mem(file_bytes))?
         }
         "json" => {
             let s = std::str::from_utf8(file_bytes)
@@ -990,6 +973,22 @@ pub fn import_quiz(
         other => return Err(format!("Định dạng tệp không được hỗ trợ: {other}")),
     };
 
+    describe_import(questions, file_ext, default_title)
+}
+
+fn pdf_questions(
+    lines: Result<Vec<SourceLine>, crate::pdf_extract::OutputError>,
+) -> Result<Vec<QuizQuestion>, String> {
+    let lines = lines.map_err(|e| format!("Không thể đọc tệp PDF: {e}"))?;
+    if lines.is_empty() {
+        return Err("PDF không có lớp văn bản. Bản scan cần OCR và chưa được hỗ trợ.".into());
+    }
+    parse_source_lines(&lines)
+}
+
+fn describe_import(
+    questions: Vec<QuizQuestion>, file_ext: &str, default_title: &str,
+) -> Result<(String, Vec<QuizQuestion>, String), String> {
     if questions.is_empty() {
         return Err(
             "Không tìm thấy câu hỏi hợp lệ. Kiểm tra định dạng 'Câu 1:', 'A.', 'B.' và nội dung tệp."
@@ -1287,42 +1286,37 @@ impl QuizDatabase {
                 LEFT JOIN quiz_progress p ON p.question_id=q.id
                 WHERE q.deck_id=? ORDER BY q.position ASC"
         };
-        let mut stmt = self.conn.prepare(sql)?;
-        let rows = stmt.query_map(params![deck_id], |row| {
-            let id: i64 = row.get(0)?;
-            let prompt: String = row.get(1)?;
-            let options_json: String = row.get(2)?;
-            let correct_json: String = row.get(3)?;
-            let selected_json: Option<String> = row.get(4)?;
-            let is_correct: Option<i32> = row.get(5)?;
-            Ok((
-                id,
-                prompt,
-                options_json,
-                correct_json,
-                selected_json,
-                is_correct,
-            ))
-        })?;
-        let mut questions = Vec::new();
-        for r in rows {
-            let (id, prompt, options_json, correct_json, selected_json, is_correct) = r?;
-            let options: Vec<String> = serde_json::from_str(&options_json).unwrap_or_default();
-            let correct: Vec<usize> = serde_json::from_str(&correct_json).unwrap_or_default();
-            let selected: Option<Vec<usize>> =
-                selected_json.and_then(|s| serde_json::from_str(&s).ok());
-            let was_correct = is_correct.map(|v| v == 1);
-            questions.push(QuizQuestionRecord {
-                id,
-                prompt,
-                options,
-                correct,
-                selected,
-                was_correct,
-                original_indices: None,
-            });
+        let mut stmt = self.conn.prepare_cached(sql)?;
+        let questions = stmt.query_map([deck_id], read_quiz_question)?.collect();
+        questions
+    }
+
+    fn practice_order(&self, deck: i64, wrong_only: bool) -> SqlResult<Vec<(i64, i8)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT q.id, COALESCE(p.is_correct, -1)
+             FROM quiz_questions q LEFT JOIN quiz_progress p ON p.question_id=q.id
+             WHERE q.deck_id=?1 AND (NOT ?2 OR p.is_correct=0)
+             ORDER BY q.position",
+        )?;
+        let order = stmt.query_map(params![deck, wrong_only], |row| Ok((row.get(0)?, row.get(1)?)))?.collect();
+        order
+    }
+
+    fn practice_page(&self, ids: &[i64]) -> SqlResult<Vec<QuizQuestionRecord>> {
+        let placeholders = vec!["?"; ids.len()].join(",");
+        let sql = format!(
+            "SELECT q.id, q.prompt, q.options_json, q.correct_json, p.selected_json, p.is_correct
+             FROM quiz_questions q LEFT JOIN quiz_progress p ON p.question_id=q.id
+             WHERE q.id IN ({placeholders})",
+        );
+        let mut stmt = self.conn.prepare_cached(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(ids), read_quiz_question)?;
+        let mut questions = HashMap::with_capacity(ids.len());
+        for row in rows {
+            let question = row?;
+            questions.insert(question.id, question);
         }
-        Ok(questions)
+        ids.iter().map(|id| questions.remove(id).ok_or(rusqlite::Error::QueryReturnedNoRows)).collect()
     }
 
     pub fn save_deck(&mut self, title: &str, questions: &[QuizQuestion]) -> SqlResult<i64> {
@@ -1395,6 +1389,22 @@ impl QuizDatabase {
     }
 }
 
+fn read_quiz_question(row: &rusqlite::Row<'_>) -> SqlResult<QuizQuestionRecord> {
+    let options: String = row.get(2)?;
+    let correct: String = row.get(3)?;
+    let selected: Option<String> = row.get(4)?;
+    let was_correct: Option<i32> = row.get(5)?;
+    Ok(QuizQuestionRecord {
+        id: row.get(0)?,
+        prompt: row.get(1)?,
+        options: serde_json::from_str(&options).unwrap_or_default(),
+        correct: serde_json::from_str(&correct).unwrap_or_default(),
+        selected: selected.and_then(|s| serde_json::from_str(&s).ok()),
+        was_correct: was_correct.map(|value| value == 1),
+        original_indices: None,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // JNI Wire Bridge Handlers
 // ---------------------------------------------------------------------------
@@ -1405,6 +1415,46 @@ pub fn import_quiz_wire(
     default_title: &str,
 ) -> Result<Vec<u8>, String> {
     let (_title, questions, notice) = import_quiz(file_bytes, file_ext, default_title)?;
+    encode_import(questions, &notice)
+}
+
+pub(crate) fn import_quiz_file_wire(
+    path: &Path, ext: &str, title: &str,
+) -> Result<Vec<u8>, String> {
+    const MAX_FILE_BYTES: u64 = 30 * 1024 * 1024;
+    let open_error = |e: std::io::Error| format!("Không thể đọc tệp: {e}");
+    let file = File::open(path).map_err(open_error)?;
+    if file.metadata().map_err(open_error)?.len() > MAX_FILE_BYTES {
+        return Err("Tệp quá lớn (giới hạn 30 MB)".into());
+    }
+    let file = file.take(MAX_FILE_BYTES);
+    let questions = match ext {
+        "txt" => parse_source(BufReader::new(file).lines().enumerate().filter_map(|(index, line)| {
+            match line {
+                Ok(line) => {
+                    let line = if index == 0 {
+                        line.trim_start_matches('\u{feff}').to_owned()
+                    } else {
+                        line
+                    };
+                    plain_quiz_line(&line).then_some(Ok((Cow::Owned(line), false)))
+                }
+                Err(error) => Some(Err(open_error(error))),
+            }
+        }))?,
+        "pdf" => pdf_questions(crate::pdf_extract::extract_source_lines_from_reader(file))?,
+        _ => {
+            let mut bytes = Vec::new();
+            let mut file = file;
+            file.read_to_end(&mut bytes).map_err(open_error)?;
+            return import_quiz_wire(&bytes, ext, title);
+        }
+    };
+    let (_, questions, notice) = describe_import(questions, ext, title)?;
+    encode_import(questions, &notice)
+}
+
+fn encode_import(questions: Vec<QuizQuestion>, notice: &str) -> Result<Vec<u8>, String> {
     let records: Vec<QuizQuestionRecord> = questions
         .into_iter()
         .map(|q| QuizQuestionRecord {
@@ -1417,7 +1467,7 @@ pub fn import_quiz_wire(
             original_indices: None,
         })
         .collect();
-    encode_quiz_questions_wire(&notice, &records)
+    encode_quiz_questions_wire(notice, &records)
 }
 
 struct QuizPrng(u64);
@@ -1483,26 +1533,59 @@ pub fn prepare_practice_session(
     }
     if shuffle_options {
         for q in &mut questions {
-            if q.options.len() > 1 {
-                let mut indices: Vec<usize> = (0..q.options.len()).collect();
-                rng.shuffle(&mut indices);
-                let new_options = indices.iter().map(|&i| q.options[i].clone()).collect();
-                let new_correct = indices.iter().enumerate().filter_map(|(new_idx, &old_idx)| {
-                    if q.correct.contains(&old_idx) { Some(new_idx) } else { None }
-                }).collect();
-                let new_selected = q.selected.as_ref().map(|sel| {
-                    indices.iter().enumerate().filter_map(|(new_idx, &old_idx)| {
-                        if sel.contains(&old_idx) { Some(new_idx) } else { None }
-                    }).collect()
-                });
-                q.options = new_options;
-                q.correct = new_correct;
-                q.selected = new_selected;
-                q.original_indices = Some(indices);
-            }
+            shuffle_question_options(q, &mut rng);
         }
     }
     encode_quiz_questions_wire("", &questions)
+}
+
+fn shuffle_question_options(question: &mut QuizQuestionRecord, rng: &mut QuizPrng) {
+    if question.options.len() < 2 {
+        return;
+    }
+    let mut original_indices: Vec<usize> = (0..question.options.len()).collect();
+    rng.shuffle(&mut original_indices);
+    let mut options = std::mem::take(&mut question.options);
+    question.options = original_indices.iter().map(|&index| std::mem::take(&mut options[index])).collect();
+    let remap = |indices: &[usize]| original_indices.iter().enumerate()
+        .filter_map(|(new, old)| indices.contains(old).then_some(new)).collect();
+    question.selected = question.selected.as_deref().map(remap);
+    question.correct = remap(&question.correct);
+    question.original_indices = Some(original_indices);
+}
+
+pub(crate) fn practice_order_wire(
+    db_path: &str, deck: i64, wrong_only: bool, shuffled: bool, seed: u64,
+) -> Result<Vec<u8>, String> {
+    let mut order = with_quiz_db(db_path, |db| db.practice_order(deck, wrong_only))?;
+    if shuffled {
+        QuizPrng::new(seed).shuffle(&mut order);
+    }
+    let mut out = binary_header(b'J');
+    binary_count(&mut out, order.len())?;
+    for (id, correct) in order {
+        binary_i64(&mut out, id);
+        out.push(if wrong_only { 255 } else { correct as u8 });
+    }
+    Ok(out)
+}
+
+pub(crate) const MAX_PRACTICE_PAGE: usize = 48;
+
+pub(crate) fn practice_page_wire(
+    db_path: &str, ids: &[i64], shuffle_options: bool, seed: u64,
+) -> Result<Vec<u8>, String> {
+    if ids.is_empty() || ids.len() > MAX_PRACTICE_PAGE {
+        return Err("Trang câu hỏi không hợp lệ.".into());
+    }
+    let mut page = with_quiz_db(db_path, |db| db.practice_page(ids))?;
+    if shuffle_options {
+        for question in &mut page {
+            let question_seed = seed ^ (question.id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            shuffle_question_options(question, &mut QuizPrng::new(question_seed));
+        }
+    }
+    encode_quiz_questions_wire("", &page)
 }
 
 pub fn list_decks_wire(db_path: &str) -> Result<Vec<u8>, String> {

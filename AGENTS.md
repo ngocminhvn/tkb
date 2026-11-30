@@ -38,8 +38,7 @@ Tài liệu này áp dụng cho **toàn bộ repository `ngocminhvn/tkb`**. Trư
 
 Backend hiện tại là `rusqlite` qua `RustCacheStore` (triển khai đầy đủ TkbDao).
 `AppDatabase.get` giữ singleton DAO, mở file `tkb.db` lazily trên IO.
-Snapshot Flow đọc tuần + lessons từ một transaction. Migrations nằm trong
-`rust-core/src/database/` và giữ tương thích với cơ sở dữ liệu của bản Room cũ.
+Snapshot Flow đọc tuần, buổi học và bảng tiết theo học kỳ trong một transaction Rust. Lịch thi và ghi chú có invalidation độc lập. Migrations trong `rust-core/src/database/` giữ tương thích với cơ sở dữ liệu của bản Room cũ.
 Kiểm thử cài đè trên Android khi thay đổi lớp lưu trữ.
 
 Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt đầu bằng `.../` bên dưới được tính từ thư mục này.
@@ -47,7 +46,7 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 | Thư mục/file | Sở hữu trách nhiệm | Không nên đặt logic gì ở đây? |
 | --- | --- | --- |
 | `app/src/main/java/com/sv/tnu/MainActivity.kt` | Entry point, khởi tạo AuthStore/SQLite, tạo SchoolSession, NavHost/login/main | Mapping JSON portal, SQL migration |
-| `.../data/AppDatabase.kt` | Model, hợp đồng DAO, `CachedTimetable` và khởi tạo `RustCacheStore` | Network/Compose |
+| `.../data/AppDatabase.kt` | Model, hợp đồng DAO, `CachedSchedule` và khởi tạo `RustCacheStore` | Network/Compose |
 | `.../data/AuthStore.kt` | Preferences mã hóa, session tokens, học kỳ, thiết lập giao diện/nhắc lịch/đồng bộ | Gọi trực tiếp portal |
 | `.../schools/SchoolProvider.kt` | Interface `SchoolProvider`, `SchoolSession`, `SchoolRepository`, ID/model chung | Hardcode UI TNUT |
 | `.../schools/SchoolRegistry.kt` | Danh sách school providers, chọn provider theo ID | Quy tắc SQL/HTTP |
@@ -61,7 +60,7 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 | `.../ui/MainScreen.kt` | Khung điều hướng, animation chỉ một composition; GlassTabBar sở hữu lớp kính chọn tab (chỉ một animation trên mỗi thay đổi); các hàng Tiện ích/Cài đặt có minHeight 88dp để giữ nội dung khi tăng cỡ chữ; mở cài đặt và update | TNUT parsing |
 | `.../ui/GradesScreen.kt` | Màn hình xem điểm, GPA tích lũy, điểm học kỳ, điểm thành phần và bộ lọc học kỳ | Gọi HTTP trực tiếp |
 | `.../grades/` | `GradeModels.kt`, `GradeRepository.kt`, `GradeViewModel.kt`: parse điểm portal và cache qua Rust/TKB1G | Hardcode giao diện |
-| `.../ui/TimetableScreen.kt` | `TimetableViewModel`, snapshot tuần/lịch/thi và ánh xạ chỉ số timeline từ Rust, Compose list, state chọn ngày, scroll, gesture, thẻ buổi học và ghi chú | HTTP transport và schema DB |
+| `.../ui/TimetableScreen.kt` | `TimetableViewModel`, snapshot Rust theo học kỳ và dựng timeline nền, Compose list, state chọn ngày, scroll, gesture, thẻ buổi học và ghi chú | HTTP transport và schema DB |
 | `.../ui/WeekDatePicker.kt` | Thanh ngày, chọn ngày/tuần, lịch tháng, thao tác kéo/chạm | Lấy token/API |
 | `.../ui/SettingsScreen.kt` | Compose cài đặt giao diện, nhắc lịch, tài khoản, kiểm tra cập nhật (đã bỏ chỉnh số tuần) | SQL migration |
 | `.../ui/UpdateDialog.kt` | UI hộp thoại cập nhật APK | Tải file HTTP |
@@ -112,12 +111,12 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 ### A. Khởi động, đọc cache, vẽ màn hình
 
-`MainActivity.onCreate` → `AuthStore` + `AppDatabase.get` → `SchoolRegistry.forId(...).open(...)` → `SchoolSession.repository` → `TimetableViewModel` → `cachedTimetable` (snapshot đầu) + `Flow` từ DAO Rust → `TimetableScreen`.
+`MainActivity.onCreate` → `AuthStore` và `AppDatabase.get` → `SchoolSession` → `TimetableViewModel` → snapshot Rust/TKB1T bất đồng bộ → `TimetableScreen`. HTTP client khởi tạo theo nhu cầu. Lịch nhắc đã bật được khôi phục sau khung hình đầu.
 
-- Đọc đồng thời tuần và lessons từ **cùng transaction** để tránh khung hình đầu tiên bị rỗng/không nhất quán.
-- `TimetableScreen.kt` là file lớn, chứa cả ViewModel và Compose. Tìm symbol cụ thể thay vì sửa toàn file.
-- Khi sửa scroll/chọn ngày phải đồng bộ `selectedWeek`, ngày đang chọn, vị trí list và `WeekDatePicker`; xử lý kéo qua đầu/cuối tuần, khi chưa có lịch và khi tháng đổi.
-- Không bắt mạng mới chỉ để dựng màn hình từ cache.
+- ViewModel chờ đọc cache đầu tiên rồi mới bắt đầu đồng bộ lịch. Snapshot nhiều kỳ ghép tuần theo ngày và giữ nguyên occurrence ID của buổi học.
+- Timeline dùng dữ liệu đã chuẩn bị trong ViewModel trên `Dispatchers.Default`. Thay đổi ngày được chọn và ghi chú dùng lại timeline đã dựng.
+- Khi sửa scroll/chọn ngày phải đồng bộ tuần, ngày đang chọn, vị trí list và `WeekDatePicker`. Kiểm thử hai mép tuần, danh sách rỗng và chuyển tháng.
+- Lịch thi có snapshot riêng. Khi tắt hiển thị trên trang chủ, Cài đặt đọc số lượng và chỉ tải từng dòng khi mở hộp thoại.
 
 ### B. Login và refresh
 
@@ -129,14 +128,15 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 - Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới cập nhật thời điểm thành công nếu lịch học chưa tải được; lịch học rỗng hợp lệ không tạo cảnh báo. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
 
-- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser` theo trang, giữ metadata trong AuthStore khi offline. Đồng bộ mọi kỳ portal trả về, không giới hạn số kỳ; kỳ chính đồng bộ cuối để giữ bảng tiết chung. `SemesterSelection` ghép snapshot theo ngày; mặc định Tất cả, lựa chọn một/nhiều kỳ chỉ lọc UI và không giới hạn đồng bộ. Kỳ rỗng hợp lệ không xóa cache; reminder đọc mọi kỳ theo ngày.
+- `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser` theo trang. Rust chuẩn hóa mốc ngày thật và trạng thái kỳ theo ngày Việt Nam, trả TKB1K. Kỳ đã kết thúc theo mốc hợp lệ được bỏ qua khi gọi portal và lọc danh sách kỳ. Chế độ Tất cả còn hiển thị sự kiện tương lai đã lưu của kỳ cũ. Kỳ đang diễn ra được ưu tiên làm nguồn bảng tiết chung.
+- Chỉ dọn các hàng quá ngày của kỳ cũ sau khi có danh mục đầy đủ, kỳ hiện tại với khoảng ngày hợp lệ và phản hồi lịch học hiện tại có buổi đã xác minh. Giữ các sự kiện tương lai, lịch hoãn, ngày chưa xác định, ghi chú, bảng điểm và bộ đề. Widget được cập nhật một lần sau lô có thay đổi. Reminder đọc lịch theo ngày tại thời điểm phát thông báo.
 
 `TimetableViewModel.refresh` → `SchoolRepository.refresh` → `TnutRepository.refresh`:
-- Tải **bytes gốc** của API lịch học (bộ lọc học kỳ; chưa xác minh server hỗ trợ từ ngày) → `RustPortalCore.mapTimetable` nhận `fromYmd` theo giờ Việt Nam → `rust-core/src/portal.rs` parse/validate dữ liệu nguồn, lọc tuần có ngày kết thúc từ hôm nay và buổi học có ngày từ hôm nay → encode nhị phân `TKB1` → Kotlin decode thành `PeriodEntity/WeekEntity/LessonEntity` → `TkbDao.replaceTimetable` transaction. Định dạng nhị phân TKB1T chỉ chứa các bảng giờ, tuần và buổi học; các trường thống kê tuần cũ và đồng bộ bù thống kê đã được loại bỏ.
+- Tải **bytes gốc** của API lịch học (bộ lọc học kỳ; chưa xác minh server hỗ trợ từ ngày) → `RustPortalCore.mapTimetable` nhận `fromYmd` theo giờ Việt Nam → `rust-core/src/portal.rs` parse/validate dữ liệu nguồn, lọc tuần có ngày kết thúc từ hôm nay và buổi học có ngày từ hôm nay → transaction SQLite ngay trong Rust. Rust so sánh lịch với dữ liệu trước khi ghi và chỉ phát invalidation cho bảng hoặc kỳ có thay đổi. TKB1T giữ định dạng hiện có để đọc snapshot.
 - Đồng bộ lịch thi được kích hoạt độc lập/concurrently; từng loại lịch thi (giữa kỳ/cuối kỳ) tải phân trang; Rust parse, validate, loại trùng → `TkbDao.replaceExamsByType`. Một endpoint lỗi không được xóa lịch loại còn lại.
 - Giao dịch thay dữ liệu **chỉ bắt đầu sau khi** toàn bộ dữ liệu cần thiết đã hợp lệ. Khi lịch trống/lỗi/401 không ghi đè cache tốt bằng danh sách rỗng.
 - Ghi chú `lesson_notes` không thuộc transaction thay timetable. Đừng xóa ghi chú khi cập nhật lessons.
-- Đồng bộ thành công kích hoạt cập nhật widget; reminder đọc SQLite thay vì polling portal liên tục.
+- Đồng bộ tự động theo mốc 06:30 giờ Việt Nam. Thao tác tải riêng lịch thi dùng lại kết quả từ lô đang chạy khi hai yêu cầu trùng nhau.
 
 ### D. JNI và định dạng nhị phân
 

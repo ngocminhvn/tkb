@@ -2598,9 +2598,16 @@ impl OutputDev for SourceLinesOutput {
 }
 
 pub fn extract_source_lines_from_mem(buffer: &[u8]) -> Result<Vec<crate::quiz::SourceLine>, OutputError> {
-    let doc = Document::load_mem(buffer)?;
+    extract_source_lines(&Document::load_mem(buffer)?)
+}
+
+pub(crate) fn extract_source_lines_from_reader(reader: impl std::io::Read) -> Result<Vec<crate::quiz::SourceLine>, OutputError> {
+    extract_source_lines(&Document::load_from(reader)?)
+}
+
+fn extract_source_lines(doc: &Document) -> Result<Vec<crate::quiz::SourceLine>, OutputError> {
     let mut output = SourceLinesOutput::new();
-    output_doc(&doc, &mut output)?;
+    output_doc(doc, &mut output)?;
     output.flush_line();
     Ok(output.lines)
 }

@@ -39,6 +39,40 @@ pub(crate) fn close(handle: i64) -> Result<()> {
 pub(crate) fn cache(handle: i64, semester: i32) -> Result<Vec<u8>> {
     with_database(handle, |db| super::wire::cache(db, semester))
 }
+pub(super) fn schedule_snapshot(handle: i64, terms: &[i32]) -> Result<Vec<u8>> {
+    with_database(handle, |db| {
+        let (periods, timetable) = db.schedule_snapshot(terms)?;
+        super::batch::timetable(&periods, &timetable.weeks, &timetable.lessons)
+    })
+}
+
+pub(super) fn live_terms(handle: i64, today: &str) -> Result<Vec<i32>> {
+    with_database(handle, |db| db.live_terms(today))
+}
+
+pub(super) fn exam_snapshot(handle: i64, terms: &[i32]) -> Result<Vec<u8>> {
+    with_database(handle, |db| super::batch::exams(&db.exam_snapshot(terms)?))
+}
+
+pub(super) fn exam_snapshot_count(handle: i64, terms: &[i32]) -> Result<i64> {
+    with_database(handle, |db| db.exam_snapshot_count(terms))
+}
+
+pub(super) fn prune_old_terms(handle: i64, terms: &[i32], today: &str) -> Result<i32> {
+    with_database(handle, |db| db.prune_old_terms(terms, today))
+}
+
+pub(super) fn commit_portal_timetable(
+    handle: i64,
+    semester: i32,
+    periods: &[Period],
+    weeks: &[Week],
+    lessons: &[Lesson],
+    use_current_periods: bool,
+) -> Result<i32> {
+    with_database(handle, |db| db.commit_portal_timetable(semester, periods, weeks, lessons, use_current_periods))
+}
+
 pub(crate) fn notes(handle: i64) -> Result<Vec<u8>> {
     with_database(handle, |db| super::wire::notes(db))
 }
@@ -48,17 +82,21 @@ pub(crate) fn edit_note(
     id: &str,
     text: &str,
     timestamp: i64,
-) -> Result<()> {
-    with_database(handle, |db| match operation {
-        0 => db.upsert_lesson_note(&LessonNote {
-            lesson_id: id.into(),
-            note: text.into(),
-            updated_at: timestamp,
-        }),
-        1 => db.delete_lesson_note(id),
-        2 => db.clear_old_lesson_notes(timestamp),
-        3 => db.clear_all_lesson_notes(),
-        _ => Err(rusqlite::Error::InvalidQuery),
+) -> Result<bool> {
+    with_database(handle, |db| {
+        let changed = match operation {
+            0 => db.connection.execute(
+                "INSERT INTO lesson_notes(lessonId, note, updatedAt) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(lessonId) DO UPDATE SET note=excluded.note, updatedAt=excluded.updatedAt
+                 WHERE lesson_notes.note<>excluded.note",
+                rusqlite::params![id, text, timestamp],
+            )?,
+            1 => db.connection.execute("DELETE FROM lesson_notes WHERE lessonId=?1", [id])?,
+            2 => db.connection.execute("DELETE FROM lesson_notes WHERE updatedAt < ?1", [timestamp])?,
+            3 => db.connection.execute("DELETE FROM lesson_notes", [])?,
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        };
+        Ok(changed != 0)
     })
 }
 fn with_database<T>(handle: i64, f: impl FnOnce(&mut Database) -> Result<T>) -> Result<T> {
@@ -155,7 +193,9 @@ pub(crate) fn commit_exam_pages(
     semester: i32,
     midterm: bool,
     pages: impl IntoIterator<Item = Result<Vec<u8>>>,
-) -> Result<bool> {
+    today: &str,
+) -> Result<i32> {
+    let today = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").map_err(|_| rusqlite::Error::InvalidQuery)?;
     let mut seen = std::collections::HashSet::new();
     let mut exams = Vec::new();
     for page in pages {
@@ -175,9 +215,13 @@ pub(crate) fn commit_exam_pages(
     }
     with_database(handle, |db| {
         if exams.is_empty() {
-            return Ok(false);
+            return Ok(0);
         }
-        db.replace_exams_by_type(semester, midterm, &exams)?;
-        Ok(true)
+        exams.retain(|exam| exam.is_hoan_thi ||
+            !chrono::NaiveDate::parse_from_str(&exam.ngay_thi, "%Y-%m-%d").is_ok_and(|date| date < today));
+        if exams.is_empty() {
+            return Ok(1);
+        }
+        Ok(if db.commit_portal_exams(semester, midterm, &exams)? { 2 } else { 1 })
     })
 }

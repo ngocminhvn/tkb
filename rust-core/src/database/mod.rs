@@ -9,7 +9,8 @@ mod batch;
 use records::{insert, query};
 pub use records::{Exam, Lesson, LessonNote, Period, Week};
 use rusqlite::{params, Connection, OpenFlags, Result, TransactionBehavior};
-use std::{path::Path, time::Duration};
+use std::{collections::HashMap, path::Path, time::Duration};
+use chrono::NaiveDate;
 
 const V1: &str = include_str!("v1.sql");
 const V2: &str = include_str!("v2.sql");
@@ -115,6 +116,106 @@ impl Database {
         tx.commit()?;
         Ok(CachedTimetable { weeks, lessons })
     }
+    pub(super) fn schedule_snapshot(
+        &mut self,
+        terms: &[i32],
+    ) -> Result<(Vec<Period>, CachedTimetable)> {
+        let tx = self.connection.transaction()?;
+        let periods = query(&tx, "ORDER BY tiet", [])?;
+        let mut weeks: Vec<Week> = semester_rows(&tx, terms, "hocKy, tuanHocKy")?;
+        let mut lessons: Vec<Lesson> = semester_rows(&tx, terms, "hocKy, ngayHoc")?;
+        if terms.len() > 1 {
+            let mut ids = HashMap::new();
+            let mut merged = std::collections::BTreeMap::<i32, Week>::new();
+            for mut week in weeks {
+                let start = crate::normalize_date(&week.ngay_bat_dau);
+                let Ok(id) = start.replace('-', "").parse::<i32>() else { continue };
+                ids.insert((week.hoc_ky, week.tuan_hoc_ky), id);
+                week.tuan_hoc_ky = id;
+                week.ngay_bat_dau = start;
+                week.ngay_ket_thuc = crate::normalize_date(&week.ngay_ket_thuc);
+                merged.entry(id).and_modify(|previous| {
+                    if week.ngay_ket_thuc > previous.ngay_ket_thuc {
+                        previous.ngay_ket_thuc.clone_from(&week.ngay_ket_thuc);
+                    }
+                }).or_insert(week);
+            }
+            weeks = merged.into_values().collect();
+            for lesson in &mut lessons {
+                if let Some(id) = ids.get(&(lesson.hoc_ky, lesson.tuan_hoc_ky)) {
+                    lesson.tuan_hoc_ky = *id;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok((periods, CachedTimetable { weeks, lessons }))
+    }
+
+    pub(super) fn live_terms(&self, today: &str) -> Result<Vec<i32>> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT hocKy FROM weeks WHERE ngayKetThuc >= ?1 AND ngayKetThuc < '9999'
+             UNION SELECT hocKy FROM lessons WHERE ngayHoc >= ?1 AND ngayHoc < '9999'
+             UNION SELECT hocKy FROM exams WHERE ngayThi >= ?1 AND ngayThi < '9999'
+             ORDER BY hocKy",
+        )?;
+        let terms = statement.query_map([today], |row| row.get(0))?.collect();
+        terms
+    }
+
+    pub(super) fn exam_snapshot(&self, terms: &[i32]) -> Result<Vec<Exam>> {
+        semester_rows(&self.connection, terms, "hocKy, ngayThi, gioBatDau, id")
+    }
+
+    pub(super) fn exam_snapshot_count(&self, terms: &[i32]) -> Result<i64> {
+        if terms.is_empty() {
+            return Ok(0);
+        }
+        let placeholders = vec!["?"; terms.len()].join(",");
+        let sql = format!("SELECT COUNT(*), COUNT(CASE WHEN isHoanThi=0 THEN 1 END) FROM exams WHERE hocKy IN ({placeholders})");
+        self.connection.prepare_cached(&sql)?.query_row(rusqlite::params_from_iter(terms), |row| {
+            let total: i32 = row.get(0)?;
+            let regular: i32 = row.get(1)?;
+            Ok((i64::from(total) << 32) | i64::from(regular))
+        })
+    }
+
+    /// Cleanup is called only after a complete verified catalog and a nonempty
+    /// current timetable. Keep undated/postponed exams and new events in old terms.
+    pub(super) fn prune_old_terms(&mut self, terms: &[i32], today: &str) -> Result<i32> {
+        let today = NaiveDate::parse_from_str(today, "%Y-%m-%d")
+            .map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut changed = 0;
+        let past = |date: &str| {
+            NaiveDate::parse_from_str(&crate::normalize_date(date), "%Y-%m-%d")
+                .is_ok_and(|date| date < today)
+        };
+        let mut delete_lesson = tx.prepare_cached("DELETE FROM lessons WHERE idTkb=?1")?;
+        let mut delete_exam = tx.prepare_cached("DELETE FROM exams WHERE id=?1")?;
+        let mut delete_week = tx.prepare_cached(
+            "DELETE FROM weeks WHERE hocKy=?1 AND tuanHocKy=?2 AND NOT EXISTS (
+             SELECT 1 FROM lessons WHERE hocKy=?1 AND tuanHocKy=?2)",
+        )?;
+        for &term in terms {
+            let mut lessons = tx.prepare_cached("SELECT idTkb, ngayHoc FROM lessons WHERE hocKy=?1")?;
+            let mut exams = tx.prepare_cached("SELECT id, ngayThi FROM exams WHERE hocKy=?1 AND isHoanThi=0")?;
+            let mut weeks = tx.prepare_cached("SELECT tuanHocKy, ngayKetThuc FROM weeks WHERE hocKy=?1")?;
+            // Finish scanning each index before deleting from that table.
+            for id in past_ids::<String>(&mut lessons, term, &past)? {
+                if delete_lesson.execute([id])? != 0 { changed |= 2; }
+            }
+            for id in past_ids::<i64>(&mut exams, term, &past)? {
+                if delete_exam.execute([id])? != 0 { changed |= 4; }
+            }
+            for week in past_ids::<i32>(&mut weeks, term, &past)? {
+                if delete_week.execute(params![term, week])? != 0 { changed |= 1; }
+            }
+        }
+        drop((delete_lesson, delete_exam, delete_week));
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub fn lessons_on(&self, date: &str) -> Result<Vec<Lesson>> {
         let start_date = crate::normalize_date(date);
         let next_date = crate::move_calendar_day(&start_date, 1)
@@ -270,6 +371,78 @@ impl Database {
         insert(&tx, lessons)?;
         tx.commit()
     }
+    /// The low three result bits correspond to weeks, lessons and periods.
+    pub(super) fn commit_portal_timetable(
+        &mut self,
+        semester: i32,
+        periods: &[Period],
+        weeks: &[Week],
+        lessons: &[Lesson],
+        use_current_periods: bool,
+    ) -> Result<i32> {
+        if weeks.iter().any(|row| row.hoc_ky != semester)
+            || lessons.iter().any(|row| row.hoc_ky != semester)
+        {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let old_weeks: Vec<Week> = query(&tx, "WHERE hocKy=?1 ORDER BY tuanHocKy", [semester])?;
+        let old_lessons: Vec<Lesson> = query(&tx, "WHERE hocKy=?1 ORDER BY idTkb", [semester])?;
+        let mut new_weeks: Vec<_> = weeks.iter().collect();
+        new_weeks.sort_by_key(|row| row.tuan_hoc_ky);
+        let mut new_lessons: Vec<_> = lessons.iter().collect();
+        new_lessons.sort_by_key(|row| row.id_tkb.as_str());
+        let weeks_changed = !old_weeks.iter().eq(new_weeks);
+        let lessons_changed = !old_lessons.iter().eq(new_lessons);
+        let periods_changed = if periods.is_empty() || lessons.is_empty() {
+            false
+        } else {
+            let old_periods: Vec<Period> = query(&tx, "ORDER BY tiet", [])?;
+            let mut new_periods: Vec<_> = periods.iter().collect();
+            new_periods.sort_by_key(|row| row.tiet);
+            (use_current_periods || old_periods.is_empty()) && !old_periods.iter().eq(new_periods)
+        };
+        if weeks_changed {
+            tx.execute("DELETE FROM weeks WHERE hocKy=?1", [semester])?;
+            insert(&tx, weeks)?;
+        }
+        if lessons_changed {
+            tx.execute("DELETE FROM lessons WHERE hocKy=?1", [semester])?;
+            insert(&tx, lessons)?;
+        }
+        if periods_changed {
+            tx.execute("DELETE FROM periods", [])?;
+            insert(&tx, periods)?;
+        }
+        tx.commit()?;
+        Ok(i32::from(weeks_changed) | (i32::from(lessons_changed) << 1) | (i32::from(periods_changed) << 2))
+    }
+
+    pub(super) fn commit_portal_exams(
+        &mut self,
+        semester: i32,
+        midterm: bool,
+        exams: &[Exam],
+    ) -> Result<bool> {
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut previous: Vec<Exam> = query(&tx, "WHERE hocKy=?1 AND isGiuaKy=?2 ORDER BY id",
+            params![semester, midterm])?;
+        // Portal rows do not specify a saved SQLite row ID.
+        for row in &mut previous {
+            row.id = 0;
+        }
+        let mut incoming: Vec<_> = exams.iter().collect();
+        incoming.sort_unstable();
+        previous.sort_unstable();
+        if previous.iter().eq(incoming) {
+            return Ok(false);
+        }
+        tx.execute("DELETE FROM exams WHERE hocKy=?1 AND isGiuaKy=?2", params![semester, midterm])?;
+        insert(&tx, exams)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     pub fn replace_exams(&mut self, semester: i32, exams: &[Exam]) -> Result<()> {
         self.replace_exam_rows(semester, None, exams)
     }
@@ -343,6 +516,34 @@ impl Database {
 /// Rewrite only legacy lesson and note keys, in the caller's migration transaction.
 /// The v4 cache contains at most one row for a raw ID; that exact row is
 /// the only safe destination for its old note. Never infer other occurrences.
+fn past_ids<T: rusqlite::types::FromSql>(
+    statement: &mut rusqlite::Statement<'_>,
+    term: i32,
+    past: impl Fn(&str) -> bool,
+) -> Result<Vec<T>> {
+    let mut rows = statement.query([term])?;
+    let mut ids = Vec::new();
+    while let Some(row) = rows.next()? {
+        if past(row.get_ref(1)?.as_str()?) {
+            ids.push(row.get(0)?);
+        }
+    }
+    Ok(ids)
+}
+
+fn semester_rows<R: records::Record>(
+    connection: &Connection,
+    terms: &[i32],
+    order: &str,
+) -> Result<Vec<R>> {
+    if terms.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = vec!["?"; terms.len()].join(",");
+    query(connection, &format!("WHERE hocKy IN ({placeholders}) ORDER BY {order}"),
+        rusqlite::params_from_iter(terms))
+}
+
 fn migrate_lesson_occurrences(connection: &Connection) -> Result<()> {
     connection.execute_batch(
         "CREATE TEMP TABLE lesson_v5_keys(

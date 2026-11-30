@@ -182,7 +182,7 @@ impl Record for LessonNote {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Exam {
     pub id: i64,
     pub hoc_ky: i32,

@@ -68,7 +68,24 @@ data class CachedTimetable(
     val lessons: List<LessonEntity>,
 )
 
+data class CachedSchedule(
+    val weeks: List<WeekEntity>,
+    val lessons: List<LessonEntity>,
+    val periods: List<PeriodEntity>,
+)
+
+data class CachedExamCount(val total: Int, val scheduled: Int)
+
+data class PortalTimetableCommit(val changed: Boolean, val hasDatedLessons: Boolean)
+data class PortalExamCommit(val published: Boolean, val changed: Boolean)
+
 interface TkbDao {
+    fun scheduleSnapshot(terms: List<Int>): Flow<CachedSchedule>
+    fun examSnapshot(terms: List<Int>): Flow<List<ExamEntity>>
+    fun examCountFlow(terms: List<Int>): Flow<CachedExamCount>
+    suspend fun liveScheduleTerms(today: String): List<Int>
+    suspend fun pruneOldTerms(terms: List<Int>, today: String): Boolean
+
     fun periods(): Flow<List<PeriodEntity>>
 
     suspend fun periodsOnce(): List<PeriodEntity>
@@ -142,12 +159,14 @@ interface TkbDao {
     // Each TNUT exam endpoint can fail independently.
     suspend fun replaceExamsByType(hocKy: Int, isGiuaKy: Boolean, exams: List<ExamEntity>)
 
-    suspend fun commitPortalTimetable(hocKy: Int, fromDate: String, payload: ByteArray)
+    suspend fun commitPortalTimetable(
+        hocKy: Int, fromDate: String, payload: ByteArray, useCurrentPeriods: Boolean,
+    ): PortalTimetableCommit
 
     /** Empty portal results leave the previous exam cache intact. */
     suspend fun commitPortalExams(hocKy: Int, isGiuaKy: Boolean, exams: List<ExamEntity>): Boolean
 
-    suspend fun commitPortalExamPages(hocKy: Int, isGiuaKy: Boolean, pages: List<ByteArray>): Boolean
+    suspend fun commitPortalExamPages(hocKy: Int, isGiuaKy: Boolean, pages: List<ByteArray>, today: String): PortalExamCommit
 
     /** Remove only the complete, exact fixture inserted by older APKs. */
     suspend fun removeLegacySampleExamsIfExact(hocKy: Int): Boolean

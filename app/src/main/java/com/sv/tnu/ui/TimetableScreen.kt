@@ -61,7 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +97,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.sv.tnu.ui.expressive.expressiveClickable
 import com.sv.tnu.data.AuthStore
-import com.sv.tnu.data.CachedTimetable
+import com.sv.tnu.data.CachedSchedule
+import com.sv.tnu.data.CachedExamCount
+import com.sv.tnu.data.SemesterSelection
+import com.sv.tnu.data.SemesterWindow
+import com.sv.tnu.schools.ExamSyncResult
 import com.sv.tnu.data.ExamEntity
 import com.sv.tnu.data.LessonEntity
 import com.sv.tnu.data.PeriodEntity
@@ -114,7 +118,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -138,48 +145,6 @@ internal fun confirmedEdgeWeekDirection(distancePx: Float, thresholdPx: Float, d
 internal fun elasticEdgeOffsetPx(distancePx: Float, thresholdPx: Float, direction: Int): Float =
     RustScheduleCore.elasticEdgeOffsetPx(distancePx, thresholdPx, direction)
 
-/** One coherent offline screen state; never expose a partly loaded week/lesson pair. */
-data class TimetableSnapshot(
-    val weeks: List<WeekEntity>,
-    val semesterLessons: List<LessonEntity>,
-    val selectedWeek: Int?,
-    val lessons: List<LessonEntity>,
-)
-
-/**
- * After a first login, Room's collectors may still hold an empty snapshot
- * when the transactional sync has already committed. Prefer the freshly read
- * SQLite rows until Room catches up; normal cached starts still use Room.
- */
-/**
- * Refresh the first-time TKB composition only when real weeks have been
- * committed. Never remount on a failed/empty sync or a normal cached launch.
- */
-internal fun shouldRecreateTimetableAfterFirstSync(
-    hadCachedWeeksAtLaunch: Boolean,
-    committedWeeks: List<WeekEntity>,
-    alreadyRecreated: Boolean,
-): Boolean =
-    RustScheduleCore.shouldRecreateTimetableAfterFirstSync(hadCachedWeeksAtLaunch, committedWeeks.size, alreadyRecreated)
-
-internal fun preferJustSyncedCache(
-    observedWeeks: List<WeekEntity>,
-    observedLessons: List<LessonEntity>,
-    justSynced: CachedTimetable?,
-): CachedTimetable {
-    val preferJustSynced = RustScheduleCore.shouldPreferJustSyncedCache(
-        observedWeeksEmpty = observedWeeks.isEmpty(),
-        observedLessonsEmpty = observedLessons.isEmpty(),
-        hasJustSynced = justSynced != null,
-        justSyncedWeeksNotEmpty = justSynced?.weeks?.isNotEmpty() == true,
-        justSyncedLessonsNotEmpty = justSynced?.lessons?.isNotEmpty() == true,
-    )
-    if (preferJustSynced && justSynced != null) {
-        return justSynced
-    }
-    return CachedTimetable(observedWeeks, observedLessons)
-}
-
 sealed interface TimetableSyncStatus {
     data object Loading : TimetableSyncStatus
     data class Success(val examWarning: String?) : TimetableSyncStatus
@@ -190,49 +155,80 @@ class TimetableViewModel(
     private val repository: SchoolRepository,
     private val authStore: AuthStore,
 ) : ViewModel() {
-    private val fallbackSemester = authStore.hocKy.takeIf { it != 0 } ?: repository.defaultHocKy
-    private val _availableSemesters = MutableStateFlow(authStore.availableSemesters(fallbackSemester))
+    private var persistedSemester = authStore.hocKy
+    private var semesterWindows = emptyList<SemesterWindow>()
+    private var liveCachedTerms = emptyList<Int>()
+    private var syncTerms = emptyList<Int>()
+    private var selectionRestored = false
+    private val _availableSemesters = MutableStateFlow<List<Int>>(emptyList())
     val availableSemesters: StateFlow<List<Int>> = _availableSemesters.asStateFlow()
-    private val _selectedSemesters = MutableStateFlow(authStore.selectedSemesters.intersect(_availableSemesters.value.toSet()))
+    private val _selectedSemesters = MutableStateFlow(authStore.selectedSemesters)
     val selectedSemesters: StateFlow<Set<Int>> = _selectedSemesters.asStateFlow()
-    private val _activeSemesters = MutableStateFlow(
-        com.sv.tnu.data.SemesterSelection.visible(_availableSemesters.value, _selectedSemesters.value),
-    )
-    val activeSemesters: StateFlow<List<Int>> = _activeSemesters.asStateFlow()
-    val hocKy: Int get() = authStore.currentSemester(fallbackSemester)
+    private val _activeSemesters = MutableStateFlow<List<Int>?>(null)
+    val hocKy: Int get() = persistedSemester
 
-    private fun updateActiveSemesters(): Boolean {
-        val nextAvailable = authStore.availableSemesters(fallbackSemester)
-        val nextSelected = _selectedSemesters.value.intersect(nextAvailable.toSet())
-        _availableSemesters.value = nextAvailable
-        _selectedSemesters.value = nextSelected
-        authStore.selectedSemesters = nextSelected
-        authStore.hocKy = hocKy
-        val next = com.sv.tnu.data.SemesterSelection.visible(nextAvailable, nextSelected)
-        if (next == _activeSemesters.value) return false
-        _justSyncedCache.value = null
-        _selectedWeek.value = null
-        _activeSemesters.value = next
-        return true
+    private suspend fun readSemesterScope(today: String) {
+        semesterWindows = try {
+            withContext(Dispatchers.Default) { SemesterSelection.decode(authStore.semesterCatalog, today) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("TimetableViewModel", "Could not read cached semester catalog", e)
+            emptyList()
+        }
+        liveCachedTerms = try {
+            repository.liveScheduleTerms(today)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("TimetableViewModel", "Could not read cached semester codes", e)
+            liveCachedTerms
+        }
+        val ended = semesterWindows.filter { it.ended }.mapTo(mutableSetOf()) { it.code }
+        val known = semesterWindows.filter { it.current || it.future }
+        val saved = (liveCachedTerms + listOfNotNull(persistedSemester.takeIf { it > 0 })).toSet()
+        val candidates = semesterWindows.filter { !it.ended && (known.isEmpty() || it in known || it.code in saved) }
+        syncTerms = (candidates.map { it.code } + saved).distinct().filter { it !in ended }.sorted()
+        _availableSemesters.value = syncTerms
+        val current = known.filter { it.current }.maxByOrNull { it.start }?.code
+            ?: persistedSemester.takeIf { it in syncTerms }
+            ?: known.minByOrNull { it.start }?.code
+            ?: syncTerms.firstOrNull()
+            ?: 0
+        if (persistedSemester != current) {
+            persistedSemester = current
+            authStore.hocKy = current
+        }
+        // Keep the saved selection if there was no usable metadata/cache.
+        if (syncTerms.isNotEmpty() || selectionRestored) {
+            val selection = _selectedSemesters.value.intersect(syncTerms.toSet())
+            _selectedSemesters.value = selection
+            if (authStore.selectedSemesters != selection) authStore.selectedSemesters = selection
+            selectionRestored = true
+        }
+        updateActiveSemesters()
+    }
+
+    private fun updateActiveSemesters() {
+        val selected = _selectedSemesters.value
+        // All can still show a genuinely upcoming event in a term the portal marked ended.
+        val terms = if (selected.isEmpty()) (syncTerms + liveCachedTerms).distinct().sorted()
+            else syncTerms.filter { it in selected }
+        if (_activeSemesters.value != terms) {
+            _selectedWeek.value = null
+            _activeSemesters.value = terms
+        }
     }
 
     fun setSelectedSemesters(selected: Set<Int>) {
         if (_refreshing.value) return
         val valid = selected.intersect(_availableSemesters.value.toSet())
-        _selectedSemesters.value = if (valid.size == _availableSemesters.value.size) emptySet() else valid
+        val next = if (valid.size == _availableSemesters.value.size) emptySet() else valid
+        _selectedSemesters.value = next
+        authStore.selectedSemesters = next
         updateActiveSemesters()
     }
 
-    private suspend fun combinedCache(terms: List<Int>): CachedTimetable =
-        com.sv.tnu.data.SemesterSelection.merge(terms.map { repository.cachedTimetable(it) })
-
-    private fun combinedTimetableFlow(terms: List<Int>): kotlinx.coroutines.flow.Flow<CachedTimetable> =
-        combine(terms.map { repository.cachedTimetableFlow(it) }) { snapshots ->
-            com.sv.tnu.data.SemesterSelection.merge(snapshots.toList())
-        }
-
-    private fun combinedExamFlow(terms: List<Int>): kotlinx.coroutines.flow.Flow<List<ExamEntity>> =
-        combine(terms.map { repository.examsFlow(it) }) { rows -> rows.flatMap { it } }
     val avatarPath: StateFlow<String?> = repository.avatarPath
     val studentName: StateFlow<String?> = repository.studentName
     val studentId: String = authStore.username.orEmpty()
@@ -259,7 +255,6 @@ class TimetableViewModel(
     }
 
     private val _lastSyncTime = MutableStateFlow(authStore.lastSyncTime)
-    private val _justSyncedCache = MutableStateFlow<CachedTimetable?>(null)
     private val _firstLoginRenderEpoch = MutableStateFlow(0)
     val firstLoginRenderEpoch: StateFlow<Int> = _firstLoginRenderEpoch.asStateFlow()
 
@@ -272,91 +267,68 @@ class TimetableViewModel(
     }
     val lastSyncTime: StateFlow<Long> = _lastSyncTime.asStateFlow()
 
-    // A SINGLE observable snapshot is the source of truth for first render.
-    // The old independent cachedWeeks -> selectedWeek -> weekLessons collectors
-    // could leave Compose waiting for a delayed emission until switching tabs.
-    // Room loads both cached tables offline, then we atomically choose a week
-    // and its lessons. Null is reserved solely for the initial disk read.
-    private fun buildSnapshot(
-        weekList: List<WeekEntity>,
-        lessonList: List<LessonEntity>,
-        manual: Int?,
-        today: String,
-    ): TimetableSnapshot {
-        val selected = RustScheduleCore.resolveSelectedWeek(weekList, manual, today)
-        return TimetableSnapshot(
-            weeks = weekList,
-            semesterLessons = lessonList,
-            selectedWeek = selected,
-            lessons = if (selected == null) emptyList()
-                else RustScheduleCore.lessonsInWeek(lessonList, selected),
-        )
-    }
+    private var lastReadableSchedule: CachedSchedule? = null
+    private val schedule = _activeSemesters.filterNotNull().flatMapLatest { terms ->
+        repository.scheduleSnapshot(terms)
+            .map<CachedSchedule, CachedSchedule?> { it.also { lastReadableSchedule = it } }
+            .catch { cause ->
+                if (cause is CancellationException) throw cause
+                Log.e("TimetableViewModel", "Native timetable observation failed", cause)
+                _error.value = "Không đọc được thời khóa biểu đã lưu. Hãy thử mở lại ứng dụng."
+                // Release the startup gate on a read error, even if the database could not open.
+                emit(lastReadableSchedule ?: CachedSchedule(emptyList(), emptyList(), emptyList()))
+            }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Start a coherent offline read on IO; seed the first frame immediately.
-    private val initialSnapshot: TimetableSnapshot? = runCatching {
-        runBlocking(Dispatchers.IO) {
-            val cache = combinedCache(_activeSemesters.value)
-            buildSnapshot(cache.weeks, cache.lessons, null, _todayYmd.value)
-        }
-    }.getOrElse { cause ->
-        Log.w("TimetableViewModel", "Could not preload timetable; waiting for Flow", cause)
-        null
-    }
-
-    val timetable: StateFlow<TimetableSnapshot?> = combine(
-        _activeSemesters.flatMapLatest { combinedTimetableFlow(it) },
-        _selectedWeek,
-        _todayYmd,
-        _justSyncedCache,
-    ) { observed, manual, today, justSynced ->
-        val cache = preferJustSyncedCache(observed.weeks, observed.lessons, justSynced)
-        val visible = _activeSemesters.value.toSet()
-        buildSnapshot(cache.weeks.filter { it.hocKy in visible }, cache.lessons.filter { it.hocKy in visible }, manual, today)
-    }.flowOn(Dispatchers.Default)
-        // Room's replaceTimetable() is transactional. Never pin a previous
-        // semester forever when the DB legitimately becomes empty.
-        .map<TimetableSnapshot, TimetableSnapshot?> { it }
-        .distinctUntilChanged()
-        .catch { cause ->
-            if (cause is CancellationException) throw cause
-            Log.e("TimetableViewModel", "Room timetable observation failed", cause)
-            _error.value = "Không đọc được thời khóa biểu đã lưu. Hãy thử mở lại ứng dụng."
-            // Preserve a successfully seeded offline schedule when observation
-            // fails; only use an empty fallback when neither read worked.
-            emit(initialSnapshot ?: TimetableSnapshot(emptyList(), emptyList(), null, emptyList()))
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshot)
-
-    // The existing settings and navigation APIs reuse that same Room snapshot.
-    val weeks: StateFlow<List<WeekEntity>> = timetable
+    val weeks: StateFlow<List<WeekEntity>> = schedule
         .map { it?.weeks.orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshot?.weeks.orEmpty())
-
-    private val initialPeriods: List<PeriodEntity> = runCatching {
-        runBlocking(Dispatchers.IO) { repository.cachedPeriods() }
-    }.getOrDefault(emptyList())
-
-    val periods: StateFlow<List<PeriodEntity>> = repository.periodsFlow()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, initialPeriods)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _showExamsOnHome = MutableStateFlow(authStore.showExamsOnHome)
     val showExamsOnHome: StateFlow<Boolean> = _showExamsOnHome.asStateFlow()
 
-    private val initialExams: List<ExamEntity> = runCatching {
-        runBlocking(Dispatchers.IO) { _activeSemesters.value.flatMap { repository.cachedExams(it) } }
-    }.getOrDefault(emptyList())
+    val allExams: StateFlow<List<ExamEntity>?> = _activeSemesters.filterNotNull()
+        .flatMapLatest { terms ->
+            repository.examSnapshot(terms)
+                .map<List<ExamEntity>, List<ExamEntity>?> { it }
+        }
+        .catch { cause ->
+            if (cause is CancellationException) throw cause
+            Log.w("TimetableViewModel", "Could not load cached exams", cause)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
-    /** Lịch thi hiển thị ở trang chủ: nếu tắt thì không load để tối ưu bộ nhớ & truy vấn. */
-    val exams: StateFlow<List<ExamEntity>> = _showExamsOnHome
-        .flatMapLatest { show ->
-            if (!show) kotlinx.coroutines.flow.flowOf(emptyList())
-            else _activeSemesters.flatMapLatest { combinedExamFlow(it) }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialExams)
+    val examCount: StateFlow<CachedExamCount> = _activeSemesters.filterNotNull()
+        .flatMapLatest { repository.examCountFlow(it) }
+        .catch { cause ->
+            if (cause is CancellationException) throw cause
+            Log.w("TimetableViewModel", "Could not count cached exams", cause)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), CachedExamCount(0, 0))
 
-    /** Dùng riêng cho dialog xem toàn bộ lịch thi ở Settings. */
-    val allExams: StateFlow<List<ExamEntity>> = _activeSemesters.flatMapLatest { combinedExamFlow(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    internal val timeline = combine(
+        schedule.filterNotNull(),
+        _showExamsOnHome.flatMapLatest { enabled ->
+            if (enabled) allExams.filterNotNull() else kotlinx.coroutines.flow.flowOf(emptyList())
+        },
+    ) { cache, exams -> cache to exams }
+        .distinctUntilChanged { previous, next ->
+            previous.first.lessons == next.first.lessons &&
+                previous.first.periods == next.first.periods && previous.second == next.second
+        }
+        .map { (cache, exams) ->
+            val grouped = RustScheduleCore.timelineBatch(cache.lessons, exams, cache.periods).map { row ->
+                if (row.source >= 0) {
+                    ScheduleItem.Lesson(cache.lessons[row.source], row.timeLabel, row.date)
+                } else {
+                    ScheduleItem.Exam(exams[-1 - row.source], row.timeLabel, row.date)
+                }
+            }.groupBy { it.date }
+            TimelineSchedule(cache.lessons.isEmpty(), exams.isEmpty(), grouped)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val lessonNotes: StateFlow<Map<String, String>> = repository.lessonNotesFlow()
         .map { notes -> notes.associate { it.lessonId to it.note } }
@@ -366,37 +338,29 @@ class TimetableViewModel(
         currentWeekNumber(weekList, today) ?: weekList.firstOrNull()?.tuanHocKy
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val selectedWeek: StateFlow<Int?> = timetable
-        .map { it?.selectedWeek }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    // Settings counts the whole semester, not just whichever week is selected.
-    val semesterLessons: StateFlow<List<LessonEntity>> = timetable
-        .map { it?.semesterLessons.orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val selectedWeek: StateFlow<Int?> = combine(weeks, _selectedWeek, _todayYmd) { cachedWeeks, manual, today ->
+        RustScheduleCore.resolveSelectedWeek(cachedWeeks, manual, today)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _isFetchingExams = MutableStateFlow(false)
     val isFetchingExams: StateFlow<Boolean> = _isFetchingExams.asStateFlow()
     private val _examSyncError = MutableStateFlow<String?>(null)
     val examSyncError: StateFlow<String?> = _examSyncError.asStateFlow()
 
-    // Clean up ONLY the exact known legacy demo-exam fixture before syncing.
-    // This does not modify real portal cache, offline lessons or personal notes.
-    private val cacheReadyJob = viewModelScope.launch {
-        repository.prepareOfflineCache(hocKy)
-    }
+    private var examOnlyBatch: Deferred<Map<Int, ExamSyncResult>>? = null
+    private var fullExamBatch: Deferred<Map<Int, ExamSyncResult>>? = null
 
-    init {
-        // Existing installations already have a cached avatar but no name.
-        // Ask the same portal profile endpoint at most once daily while the
-        // name is unknown; an offline failure does not block the timetable.
-        val studentId = authStore.username?.takeIf { it.isNotBlank() }
-        val now = System.currentTimeMillis()
-        if (studentId != null && !authStore.avatarPath.isNullOrBlank() &&
-            authStore.studentName.isNullOrBlank() &&
-            now - authStore.lastProfileCheck > 24L * 60 * 60 * 1000) {
-            authStore.lastProfileCheck = now
-            viewModelScope.launch { repository.fetchAndSaveAvatar(studentId) }
+    private val cacheReadyJob = viewModelScope.launch {
+        readSemesterScope(RustScheduleCore.todayVietnamYmd())
+        val firstCache = schedule.filterNotNull().first()
+        viewModelScope.launch { repository.refreshProfileIfNeeded() }
+        if (firstCache.weeks.isEmpty()) {
+            // Observe the same source that drives the UI. A real commit is sufficient
+            // to wake the first-login composition without another disk read.
+            viewModelScope.launch {
+                schedule.filterNotNull().first { it.weeks.isNotEmpty() }
+                _firstLoginRenderEpoch.value += 1
+            }
         }
     }
 
@@ -412,24 +376,27 @@ class TimetableViewModel(
         if (!RustScheduleCore.canStartExamSync(authStore.showExamsOnHome, force, _isFetchingExams.value)) return
         _isFetchingExams.value = true
         _examSyncError.value = null
+        val existing = fullExamBatch
+        val batch = existing ?: viewModelScope.async {
+            cacheReadyJob.join()
+            val today = RustScheduleCore.todayVietnamYmd()
+            readSemesterScope(today)
+            syncTerms.associateWith { repository.fetchAndSaveExams(it, today) }.also { results ->
+                if (results.values.any { it.changed }) repository.updateWidget()
+            }
+        }.also { examOnlyBatch = it }
         viewModelScope.launch {
             try {
-                cacheReadyJob.join()
-                // An explicit exam refresh must never be silently skipped.
-                // If timetable sync is already fetching exams, wait until it
-                // finishes, then fetch once with a visible success/error state.
-                _refreshing.first { isRefreshing -> !isRefreshing }
-                val errors = _availableSemesters.value.mapNotNull { term ->
-                    repository.fetchAndSaveExams(term).exceptionOrNull()?.let { cause ->
-                        "HK $term: ${cause.message ?: "Không đọc được lịch thi từ portal."}"
-                    }
+                val errors = batch.await().mapNotNull { (term, result) ->
+                    result.issue?.let { "HK $term: $it" }
                 }
                 _examSyncError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _examSyncError.value = e.message ?: "Không đọc được lịch thi từ portal."
             } finally {
+                if (examOnlyBatch === batch) examOnlyBatch = null
                 _isFetchingExams.value = false
             }
         }
@@ -451,7 +418,12 @@ class TimetableViewModel(
         if (_todayYmd.value != actualToday) {
             _todayYmd.value = actualToday
             _selectedWeek.value = null // Follow the new current week at midnight.
-            updateActiveSemesters()
+            viewModelScope.launch {
+                cacheReadyJob.join()
+                if (!_refreshing.value && !_isFetchingExams.value) {
+                    readSemesterScope(RustScheduleCore.todayVietnamYmd())
+                }
+            }
         }
     }
 
@@ -464,55 +436,59 @@ class TimetableViewModel(
         if (_refreshing.value) return
         _refreshing.value = true
         _syncStatus.value = if (showDialog) TimetableSyncStatus.Loading else null
+        val previousExams = examOnlyBatch
+        val examBatch = CompletableDeferred<Map<Int, ExamSyncResult>>()
+        fullExamBatch = examBatch
         viewModelScope.launch {
+            val exams = mutableMapOf<Int, ExamSyncResult>()
+            var changed = false
             try {
                 cacheReadyJob.join()
+                val reused = previousExams?.await().orEmpty()
                 _error.value = null
-                val catalog = repository.refreshSemesterCatalog()
+                val today = RustScheduleCore.todayVietnamYmd()
+                val catalog = repository.refreshSemesterCatalog(today)
                 catalog.onFailure { Log.w("TimetableViewModel", "Keeping cached semester catalog", it) }
-                updateActiveSemesters()
-                // Always sync every discovered term, irrespective of the UI filter.
-                // Current term goes last to keep the shared period table current.
+                readSemesterScope(today)
                 val current = hocKy
-                val terms = _availableSemesters.value.sortedBy { it == current }
+                val terms = syncTerms.sortedBy { it == current }
                 val warnings = mutableListOf<String>()
                 if (catalog.isFailure) {
                     warnings.add("Chưa cập nhật được danh sách học kỳ; dùng danh sách đã lưu.")
                 }
                 val failures = mutableListOf<Throwable>()
                 var succeeded = false
+                var currentHasDatedLessons = false
                 for (term in terms) {
-                    val result = repository.refresh(term)
-                    if (result.isSuccess) succeeded = true
-                    else result.exceptionOrNull()?.let {
+                    val result = repository.refresh(term, today, term == current, reused[term])
+                    val commit = result.timetable.getOrNull()
+                    changed = changed || commit?.changed == true || (term !in reused && result.exams.changed)
+                    if (term == current) currentHasDatedLessons = commit?.hasDatedLessons == true
+                    if (result.timetable.isSuccess) succeeded = true
+                    else result.timetable.exceptionOrNull()?.let {
                         failures.add(it)
                         warnings.add("HK $term: ${it.message ?: "Chưa tải được lịch."}")
                     }
-                    repository.lastSyncWarning.value?.let { warnings.add("HK $term: $it") }
+                    exams[term] = result.exams
+                    result.exams.issue?.let { warnings.add("HK $term: $it") }
+                }
+                if (catalog.getOrNull() == true && currentHasDatedLessons && failures.isEmpty() &&
+                    exams.values.none { it.issue != null }) {
+                    val currentWindow = semesterWindows.firstOrNull { it.code == current && it.current }
+                    if (currentWindow != null) {
+                        val oldTerms = semesterWindows.filter { it.ended && it.start < currentWindow.start }
+                            .map { it.code }
+                        if (oldTerms.isNotEmpty() && repository.pruneOldTerms(oldTerms, today)) changed = true
+                    }
                 }
                 val warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                val overall = if (!succeeded && failures.isNotEmpty()) Result.failure<Unit>(failures.first()) else Result.success(Unit)
+                val overall = when {
+                    succeeded -> Result.success(Unit)
+                    failures.isNotEmpty() -> Result.failure(failures.first())
+                    else -> catalog.map { Unit }
+                }
                 overall
                     .onSuccess {
-                        // Preserve the working first-login UI remount from version 319.
-                        try {
-                            val committed = combinedCache(_activeSemesters.value)
-                            _justSyncedCache.value = committed
-                            if (shouldRecreateTimetableAfterFirstSync(
-                                    hadCachedWeeksAtLaunch = !initialSnapshot?.weeks.isNullOrEmpty(),
-                                    committedWeeks = committed.weeks,
-                                    alreadyRecreated = _firstLoginRenderEpoch.value != 0,
-                                )
-                            ) {
-                                Log.i("TimetableViewModel",
-                                    "First sync committed: weeks=${committed.weeks.size}, lessons=${committed.lessons.size}; rebuilding TKB tab")
-                                _firstLoginRenderEpoch.value += 1
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w("TimetableViewModel", "Could not read just-synced timetable", e)
-                        }
                         _lastSyncTime.value = authStore.lastSyncTime
                         if (showDialog) _syncStatus.value = if (warning != null) TimetableSyncStatus.Success(warning) else null
                     }
@@ -529,8 +505,11 @@ class TimetableViewModel(
             } catch (e: Exception) {
                 reportSyncFailure(describeTimetableSyncError(e), null, showDialog, e)
             } finally {
+                examBatch.complete(exams.toMap())
+                fullExamBatch = null
                 _refreshing.value = false
                 _awaitingSync.value = false
+                if (changed) repository.updateWidget()
             }
         }
     }
@@ -593,7 +572,13 @@ internal fun adjacentTimetableDay(
 ): Pair<String, Int>? =
     RustScheduleCore.adjacentTimetableDay(selectedYmd, direction, weeks)
 
-private sealed interface ScheduleItem {
+internal data class TimelineSchedule(
+    val hasNoLessons: Boolean,
+    val hasNoExams: Boolean,
+    val grouped: Map<String, List<ScheduleItem>>,
+)
+
+internal sealed interface ScheduleItem {
     val date: String
 
     data class Lesson(
@@ -631,8 +616,8 @@ fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val availableSemesters by viewModel.availableSemesters.collectAsState()
-    val selectedSemesters by viewModel.selectedSemesters.collectAsState()
+    val availableSemesters by viewModel.availableSemesters.collectAsStateWithLifecycle()
+    val selectedSemesters by viewModel.selectedSemesters.collectAsStateWithLifecycle()
     var showSemesterOptions by remember { mutableStateOf(false) }
     var draftSemesters by remember { mutableStateOf<Set<Int>>(emptySet()) }
     if (showSemesterOptions) {
@@ -681,19 +666,16 @@ fun TimetableScreen(
             dismissButton = { TextButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
         )
     }
-    val timetable by viewModel.timetable.collectAsState()
-    val weeks = timetable?.weeks.orEmpty()
-    val avatarPath by viewModel.avatarPath.collectAsState()
-    val studentName by viewModel.studentName.collectAsState()
-    val semesterLessons = timetable?.semesterLessons.orEmpty()
-    val exams by viewModel.exams.collectAsState()
-    val periods by viewModel.periods.collectAsState()
-    val refreshing by viewModel.refreshing.collectAsState()
-    val awaitingSync by viewModel.awaitingSync.collectAsState()
-    val lastSyncTime by viewModel.lastSyncTime.collectAsState()
-    val error by viewModel.error.collectAsState()
-    val lessonNotes by viewModel.lessonNotes.collectAsState()
-    val returnToTodayRequest by viewModel.returnToTodayRequest.collectAsState()
+    val weeks by viewModel.weeks.collectAsStateWithLifecycle()
+    val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
+    val studentName by viewModel.studentName.collectAsStateWithLifecycle()
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val awaitingSync by viewModel.awaitingSync.collectAsStateWithLifecycle()
+    val lastSyncTime by viewModel.lastSyncTime.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val lessonNotes by viewModel.lessonNotes.collectAsStateWithLifecycle()
+    val returnToTodayRequest by viewModel.returnToTodayRequest.collectAsStateWithLifecycle()
     var noteLesson by remember { mutableStateOf<LessonEntity?>(null) }
 
     // The visible timeline starts at today and never exposes past lessons.
@@ -768,15 +750,7 @@ fun TimetableScreen(
     // not represented by a synced WeekEntity in SQLite.
     val startDayYmd = remember(selectedDay) { mondayOfLocalWeek(selectedDay) }
 
-    val allGrouped = remember(semesterLessons, exams, periods) {
-        RustScheduleCore.timelineBatch(semesterLessons, exams, periods).map { row ->
-            if (row.source >= 0) {
-                ScheduleItem.Lesson(semesterLessons[row.source], row.timeLabel, row.date)
-            } else {
-                ScheduleItem.Exam(exams[-1 - row.source], row.timeLabel, row.date)
-            }
-        }.groupBy { it.date }
-    }
+    val allGrouped = timeline?.grouped.orEmpty()
 
     val eventDays = allGrouped.keys
 
@@ -1068,7 +1042,7 @@ fun TimetableScreen(
                 }
             }
 
-            if (timetable == null || (weeks.isEmpty() && exams.isEmpty() && (refreshing || awaitingSync))) {
+            if (timeline == null || (weeks.isEmpty() && timeline?.hasNoExams == true && (refreshing || awaitingSync))) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1090,7 +1064,7 @@ fun TimetableScreen(
                         text = when {
                             error?.startsWith("Không đọc được thời khóa biểu đã lưu") == true ->
                                 "Không đọc được lịch đã lưu."
-                            weeks.isEmpty() && semesterLessons.isEmpty() ->
+                            weeks.isEmpty() && timeline?.hasNoLessons == true ->
                                 "Chưa có thời khóa biểu được đồng bộ."
                             else -> "Không tìm thấy tuần học trong lịch đã lưu."
                         },
