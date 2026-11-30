@@ -778,14 +778,14 @@ pub fn read_release_update(
     Ok(out)
 }
 
-pub fn exam_sync_issue(semester: i32, updated: bool, errors: &[String]) -> Option<String> {
+// A successful, empty response means no exam schedule is published yet.
+// Keep the existing cache and report only actual fetch/parse/write failures.
+pub fn exam_sync_issue(_semester: i32, _updated: bool, errors: &[String]) -> Option<String> {
     if !errors.is_empty() {
         return Some(format!(
             "Đồng bộ lịch thi chưa hoàn tất: {}. Dữ liệu hợp lệ đã tải được lưu, dữ liệu còn lại được giữ nguyên.",
             errors.join("; ")
         ));
     }
-    (!updated).then(|| format!(
-        "Portal trả danh sách thi giữa kỳ và cuối kỳ rỗng cho học kỳ {semester}. Không có dữ liệu mới để đồng bộ; lịch đã lưu được giữ nguyên."
-    ))
+    None
 }

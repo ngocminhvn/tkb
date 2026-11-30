@@ -31,3 +31,4 @@ CI build: verify rust-core query range index, binary preallocation and quiz pool
 Build requested: PDF quiz parser page number filter and formatting fix, 2026-11-21.
 Build requested: full 500/500 PDF quiz questions fix, 2026-11-21.
 Dev build requested: automatic five-day semester overlap and combined timetable (4cf0da6), 2026-11-30.
+Dev build requested: valid empty exam lists are not sync failures; preserve timetable failure and offline cache, 2026-11-30.

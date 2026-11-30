@@ -133,7 +133,7 @@ class TnutRepository(
         _lastSyncWarning.value = null
         val examSync = async {
             try {
-                fetchAndSaveExams(hocKy)
+                syncExams(hocKy)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -173,11 +173,14 @@ class TnutRepository(
             Log.w("TnutRepository", "Exam sync failed independently of timetable", error)
             _lastSyncWarning.value = error.message ?: error.javaClass.simpleName
         }
-        if (examResult.isSuccess && timetableResult.isFailure) {
+        // Empty exam responses are successful but must not mask a failed
+        // timetable request or advance its last-success timestamp.
+        val examsCommitted = examResult.getOrNull() == true
+        if (examsCommitted && timetableResult.isFailure) {
             authStore.lastSyncTime = System.currentTimeMillis()
             TimetableWidgetProvider.updateAll(context)
         }
-        if (examResult.isSuccess && timetableResult.exceptionOrNull()?.message?.contains("lịch học rỗng") == true) {
+        if (examsCommitted && timetableResult.exceptionOrNull()?.message?.contains("lịch học rỗng") == true) {
             Result.success(Unit)
         } else {
             timetableResult
@@ -246,7 +249,11 @@ class TnutRepository(
      * fetch succeeds with actual rows. A valid empty result must not delete
      * manually imported exams or genuine offline cache.
      */
-    override suspend fun fetchAndSaveExams(hocKy: Int): Result<Unit> {
+    override suspend fun fetchAndSaveExams(hocKy: Int): Result<Unit> =
+        syncExams(hocKy).map { Unit }
+
+    /** Success(false) means both exam endpoints responded without new rows. */
+    private suspend fun syncExams(hocKy: Int): Result<Boolean> {
         var updated = false
         val failures = mutableListOf<String>()
         for (isGiuaKy in listOf(false, true)) {
@@ -269,7 +276,7 @@ class TnutRepository(
             TimetableWidgetProvider.updateAll(context)
         }
         val issue = RustPortalCore.examSyncIssue(hocKy, updated, failures)
-        return if (issue == null) Result.success(Unit) else Result.failure(IllegalStateException(issue))
+        return if (issue == null) Result.success(updated) else Result.failure(IllegalStateException(issue))
     }
 
     override fun clearAvatar() {

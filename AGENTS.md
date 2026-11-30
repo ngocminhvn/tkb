@@ -125,6 +125,8 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 
 ### C. Đồng bộ lịch học/lịch thi
 
+- Hai endpoint lịch thi trả dữ liệu rỗng hợp lệ là thành công, không cảnh báo. `syncExams` phân biệt `Success(false)` (không có dữ liệu mới) với `Success(true)` (đã commit); chỉ trường hợp có commit mới được dùng cho fallback lịch học rỗng. Lỗi tải/parse/ghi dữ liệu vẫn báo và giữ cache.
+
 - `TnutRepository.refreshSemesterCatalog` đọc `sch/w-locdshockytkbuser`, giữ metadata ngày/kỳ trong AuthStore khi offline. `SemesterSelection` chọn kỳ theo ngày Việt Nam, tự thêm kỳ kế tiếp từ 5 ngày trước ngày kết thúc hoặc khi người dùng chọn hiện sớm. ViewModel đồng bộ riêng từng kỳ rồi ghép snapshot tuần theo ngày; không ghi đè kỳ chính bằng mã kỳ phụ. Không hard-code ngày kết thúc hay mã kỳ kế tiếp.
 
 `TimetableViewModel.refresh` → `SchoolRepository.refresh` → `TnutRepository.refresh`:
