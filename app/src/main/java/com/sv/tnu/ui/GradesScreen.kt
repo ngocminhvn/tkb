@@ -174,7 +174,12 @@ fun GradesScreen(
     }
 
     val canExport = !writingCsv && transcript?.semesters.orEmpty().any { it.courses.isNotEmpty() }
-    val onExport: () -> Unit = { saveCsv.launch("Bang-diem-TKB.csv") }
+    val onExport: () -> Unit = {
+        val semesterCode = selectedSemester?.trim()
+            ?.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            ?.takeIf { it.isNotBlank() }
+        saveCsv.launch(if (semesterCode != null) "Bang-diem-$semesterCode.csv" else "Bang-diem-toan-khoa.csv")
+    }
 
     LaunchedEffect(Unit) {
         viewModel.autoSelectCurrentSemester()
