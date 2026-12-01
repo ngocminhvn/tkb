@@ -100,6 +100,17 @@ import com.sv.tnu.grades.GradeUiState
 import com.sv.tnu.grades.GradeViewModel
 import com.sv.tnu.ui.glass.LocalGlassConfig
 import kotlinx.coroutines.delay
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.sv.tnu.grades.writeCsv
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GradesScreen(
@@ -114,6 +125,56 @@ fun GradesScreen(
     val expandedCourses by viewModel.expandedCourses.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val transcript = when (val state = uiState) {
+        is GradeUiState.Success -> state.transcript
+        is GradeUiState.Error -> state.cached
+        is GradeUiState.Loading -> state.cached
+        GradeUiState.Initial -> null
+    }
+    var exportResult by rememberSaveable { mutableStateOf<String?>(null) }
+    var writingCsv by remember { mutableStateOf(false) }
+    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            val source = transcript
+            if (source == null) {
+                exportResult = "Chưa có bảng điểm để xuất."
+            } else {
+                writingCsv = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                                .bufferedWriter(Charsets.UTF_8)
+                                .use(source::writeCsv)
+                        }
+                        exportResult = "Đã lưu toàn bộ bảng điểm dưới dạng CSV."
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        exportResult = "Không lưu được tệp bảng điểm."
+                    } finally {
+                        writingCsv = false
+                    }
+                }
+            }
+        }
+    }
+    exportResult?.let { message ->
+        AppDialog(
+            onDismissRequest = { exportResult = null },
+            title = { Text("Xuất bảng điểm") },
+            text = { Text(message) },
+            confirmButton = {
+                AppDialogPrimaryButton(onClick = { exportResult = null }) { Text("Đóng") }
+            },
+        )
+    }
+
+    val canExport = !writingCsv && transcript?.semesters.orEmpty().any { it.courses.isNotEmpty() }
+    val onExport: () -> Unit = { saveCsv.launch("Bang-diem-TKB.csv") }
 
     LaunchedEffect(Unit) {
         viewModel.autoSelectCurrentSemester()
@@ -232,6 +293,8 @@ fun GradesScreen(
                             expandedCourses = expandedCourses,
                             onSelectSemester = viewModel::selectSemester,
                             onUpdateSearch = viewModel::updateSearchQuery,
+                            canExport = canExport,
+                            onExport = onExport,
                             onToggleExpand = viewModel::toggleCourseExpanded,
                             contentPadding = contentPadding,
                         )
@@ -263,6 +326,8 @@ fun GradesScreen(
                             expandedCourses = expandedCourses,
                             onSelectSemester = viewModel::selectSemester,
                             onUpdateSearch = viewModel::updateSearchQuery,
+                            canExport = canExport,
+                            onExport = onExport,
                             onToggleExpand = viewModel::toggleCourseExpanded,
                             contentPadding = contentPadding,
                         )
@@ -325,6 +390,8 @@ fun GradesScreen(
                         expandedCourses = expandedCourses,
                         onSelectSemester = viewModel::selectSemester,
                         onUpdateSearch = viewModel::updateSearchQuery,
+                        canExport = canExport,
+                        onExport = onExport,
                         onToggleExpand = viewModel::toggleCourseExpanded,
                         contentPadding = contentPadding,
                     )
@@ -381,6 +448,8 @@ private fun GradeContent(
     expandedCourses: Set<String>,
     onSelectSemester: (String?) -> Unit,
     onUpdateSearch: (String) -> Unit,
+    canExport: Boolean,
+    onExport: () -> Unit,
     onToggleExpand: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -463,32 +532,64 @@ private fun GradeContent(
             )
         }
 
-        // Ô tìm kiếm môn học
+        // Ô tìm kiếm và xuất toàn bộ bảng điểm
         item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onUpdateSearch,
+            val colors = MaterialTheme.colorScheme
+            val shape = RoundedCornerShape(14.dp)
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Tìm theo tên hoặc mã môn học...", style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onUpdateSearch("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Xóa")
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onUpdateSearch,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            "Tìm tên hoặc mã môn...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = colors.onSurfaceVariant)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onUpdateSearch("") }) {
+                                Icon(Icons.Default.Close, contentDescription = "Xóa")
+                            }
                         }
+                    },
+                    singleLine = true,
+                    shape = shape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        focusedContainerColor = colors.surfaceContainer,
+                        unfocusedBorderColor = colors.outlineVariant,
+                        focusedBorderColor = colors.primary,
+                    ),
+                )
+                Surface(
+                    onClick = onExport,
+                    enabled = canExport,
+                    modifier = Modifier.size(56.dp),
+                    shape = shape,
+                    color = colors.surfaceContainerLow,
+                    contentColor = colors.onSurfaceVariant,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.FileDownload,
+                            contentDescription = "Xuất toàn bộ bảng điểm CSV",
+                            tint = if (canExport) colors.primary else colors.onSurface.copy(alpha = 0.38f),
+                        )
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = if (isDark) Color(0xFF171D29).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f),
-                    focusedContainerColor = if (isDark) Color(0xFF171D29) else Color.White,
-                    unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
+                }
+            }
         }
 
         // Danh sách môn học theo học kỳ

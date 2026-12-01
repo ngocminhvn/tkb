@@ -26,7 +26,7 @@ Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk *
 - Lưu lịch học, lịch thi, ghi chú trên thiết bị, sử dụng lại khi không có mạng.
 - Khi mở app, hiển thị lịch đã lưu trong lúc đồng bộ. Sau lần đăng nhập đầu, lịch học tự tải mỗi ngày từ 06:30 giờ Việt Nam, lịch thi tự tải theo chu kỳ riêng 24 giờ. Khi tự đồng bộ lỗi, app thử lại tối đa ba lần với khoảng chờ 5, 15 và 30 phút khi đang mở hoặc quay lại ứng dụng. Nút đồng bộ tải cả hai loại lịch.
 - Nhắc lịch hôm nay/ngày mai, widget thời khóa biểu và widget Tiết học tiếp theo. Lịch thi sắp tới có đếm ngược theo giờ Việt Nam.
-- Xem điểm học kỳ, điểm tổng kết hệ 10 / hệ 4, điểm chữ, chi tiết điểm thành phần và điểm tích lũy GPA toàn khóa, lưu cache offline tại tab Thêm.
+- Xem điểm học kỳ, điểm tổng kết hệ 10 / hệ 4, điểm chữ, chi tiết điểm thành phần và điểm tích lũy GPA toàn khóa, lưu cache offline tại tab Thêm. Nút tải xuống cạnh ô tìm kiếm lưu toàn bộ bảng điểm thành CSV UTF-8 qua trình chọn nơi lưu của Android.
 - Luyện thi trắc nghiệm offline (import bộ đề DOCX, PDF, TXT, JSON) tại tab Thêm.
 - Chế độ giao diện sáng/tối, tự kiểm tra Release tối đa một lần mỗi 24 giờ và kiểm tra Release/Dev thủ công theo yêu cầu.
 

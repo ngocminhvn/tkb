@@ -35,3 +35,4 @@ Dev build requested: valid empty exam lists are not sync failures; preserve time
 Dev build requested: dynamic all-semester sync and persisted display-only semester multi-select, 2026-11-30.
 Dev build requested: migrate v4 lesson keys to stable occurrences and restore repeated portal IDs, 2026-11-30.
 Dev build requested: independent schedule sync and retries, committed change notices, next-lesson widget, exam countdown and smart quiz review, 2026-12-01.
+Dev build requested: restore loading-overlay baseline and retain grade CSV export beside search, 2026-12-01.
