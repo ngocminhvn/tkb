@@ -1479,10 +1479,10 @@ private fun LessonNoteDialog(
 ) {
     var note by rememberSaveable(lesson.occurrenceId, initialNote) { mutableStateOf(initialNote) }
     val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
 
     Dialog(onDismissRequest = onDismiss) {
+        val keyboard = LocalSoftwareKeyboardController.current
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
