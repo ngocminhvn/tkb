@@ -64,6 +64,7 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 | `.../ui/WeekDatePicker.kt` | Thanh ngày, chọn ngày/tuần, lịch tháng, thao tác kéo/chạm | Lấy token/API |
 | `.../ui/SettingsScreen.kt` | Compose cài đặt giao diện, nhắc lịch, tài khoản, kiểm tra cập nhật (đã bỏ chỉnh số tuần) | SQL migration |
 | `.../ui/UpdateDialog.kt` | UI hộp thoại cập nhật APK | Tải file HTTP |
+| `.../ui/components/AppDialog.kt` | Giao diện dialog dùng chung, nút chính/phụ, loading; bộ chọn giờ giữ TimePickerDialog gốc với cùng tiêu đề và shape | Nghiệp vụ, cache, API |
 | `.../ui/components/UserAvatar.kt` | Composable avatar dùng lại | Auth protocol |
 | `.../ui/glass/LiquidGlass.kt` | Hiệu ứng/liquid glass trên Compose, giữ nguyên nền và lens | Nghiệp vụ portal |
 | `.../ui/expressive/ExpressiveClick.kt` | Motion chạm Expressive cho card và row; giữ đúng bán kính card trước #397 cùng Liquid Glass | Nghiệp vụ, API, DB |

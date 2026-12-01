@@ -2,6 +2,10 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppDialogSecondaryButton
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import android.content.Context
@@ -43,7 +47,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -325,7 +328,7 @@ fun QuizScreen(
     BackHandler(enabled = page != QuizPage.LIBRARY && !busy && !answerPending) { returnToLibrary() }
 
     if (showReviewDeckPicker) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showReviewDeckPicker = false },
             icon = {
                 Icon(
@@ -335,6 +338,7 @@ fun QuizScreen(
                 )
             },
             title = { Text("Ôn tập thông minh") },
+            scrollContent = false,
             text = {
                 Column {
                     listOf(
@@ -370,7 +374,7 @@ fun QuizScreen(
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(decks, key = { it.id }) { deck ->
@@ -431,19 +435,20 @@ fun QuizScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showReviewDeckPicker = false }) { Text("Đóng") }
+                AppDialogPrimaryButton(onClick = { showReviewDeckPicker = false }) { Text("Đóng") }
             },
         )
     }
 
     if (deleteCandidate != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { deleteCandidate = null },
             title = { Text("Xóa bộ đề?") },
+            showClose = false,
             text = { Text("Bộ đề và toàn bộ tiến độ sẽ bị xóa khỏi thiết bị.") },
             confirmButton = {
-                TextButton(onClick = {
-                    val deck = deleteCandidate ?: return@TextButton
+                AppDialogPrimaryButton(destructive = true, onClick = {
+                    val deck = deleteCandidate ?: return@AppDialogPrimaryButton
                     deleteCandidate = null
                     scope.launch {
                         withContext(Dispatchers.IO) { storage.deleteDeck(deck.id) }
@@ -451,7 +456,7 @@ fun QuizScreen(
                     }
                 }) { Text("Xóa") }
             },
-            dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Hủy") } },
+            dismissButton = { AppDialogSecondaryButton(onClick = { deleteCandidate = null }) { Text("Hủy") } },
         )
     }
 
@@ -462,7 +467,7 @@ fun QuizScreen(
             .let { if (mockDeadline > 0) minOf(it, (mockDeadline - practiceStartedAt) / 1000) else it }
         val minutes = elapsedSeconds / 60
         val seconds = elapsedSeconds % 60
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 showFinishExamDialog = false
                 returnToLibrary()
@@ -486,7 +491,7 @@ fun QuizScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogPrimaryButton(onClick = {
                     showFinishExamDialog = false
                     returnToLibrary()
                 }) { Text("Xác nhận") }

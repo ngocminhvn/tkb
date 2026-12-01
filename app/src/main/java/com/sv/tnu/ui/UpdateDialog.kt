@@ -2,23 +2,21 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppDialogSecondaryButton
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -52,10 +50,12 @@ fun UpdateDialog(
     }
     val percent = progress?.let { (it * 100f).toInt().coerceIn(0, 100) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = {
             if (!downloading) onDismiss()
         },
+        dismissible = !downloading,
+        showClose = false,
         icon = {
             Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         },
@@ -67,7 +67,6 @@ fun UpdateDialog(
                     error != null -> "Cập nhật thất bại"
                     else -> "Có bản cập nhật mới!"
                 },
-                fontWeight = FontWeight.Bold,
             )
         },
         text = {
@@ -146,9 +145,9 @@ fun UpdateDialog(
         },
         dismissButton = {
             if (!downloading) {
-                OutlinedButton(
+                AppDialogSecondaryButton(
                     onClick = onDismiss,
-                    shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
+
                 ) {
                     Text("Để sau")
                 }
@@ -157,30 +156,30 @@ fun UpdateDialog(
         confirmButton = {
             when {
                 downloading -> {
-                    FilledTonalButton(
+                    AppDialogPrimaryButton(
                         enabled = false,
                         onClick = {},
-                        shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
+
                     ) {
                         Text("${percent ?: 0}%")
                     }
                 }
 
                 downloadResult?.file != null || downloadResult?.uri != null -> {
-                    Button(
+                    AppDialogPrimaryButton(
                         onClick = {
                             AppUpdateManager.installApk(context, downloadResult)
                         },
-                        shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
+
                     ) {
                         Text("Cài đặt ngay")
                     }
                 }
 
                 else -> {
-                    Button(
+                    AppDialogPrimaryButton(
                         onClick = { onStartDownload(updateInfo) },
-                        shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(12.dp), pressedShape = RoundedCornerShape(16.dp)),
+
                     ) {
                         Text("Cập nhật ngay")
                     }

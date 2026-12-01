@@ -2,10 +2,14 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppDialogDefaults
+import com.sv.tnu.ui.components.AppDialogSecondaryButton
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import android.util.Log
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -14,11 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Button
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -60,7 +59,6 @@ import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,7 +69,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -701,9 +698,11 @@ fun TimetableScreen(
     var showSemesterOptions by remember { mutableStateOf(false) }
     var draftSemesters by remember { mutableStateOf<Set<Int>>(emptySet()) }
     if (showSemesterOptions) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showSemesterOptions = false },
             title = { Text("Hiển thị học kỳ") },
+            scrollContent = false,
+            showClose = false,
             text = {
                 Column {
                     Row(
@@ -716,7 +715,7 @@ fun TimetableScreen(
                         )
                         Text("Tất cả")
                     }
-                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 300.dp)) {
                         items(availableSemesters, key = { it }) { term ->
                             val checked = term in draftSemesters
                             val toggle = {
@@ -738,12 +737,12 @@ fun TimetableScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogPrimaryButton(onClick = {
                     viewModel.setSelectedSemesters(draftSemesters)
                     showSemesterOptions = false
                 }) { Text("Áp dụng") }
             },
-            dismissButton = { TextButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
+            dismissButton = { AppDialogSecondaryButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
         )
     }
     val weeks by viewModel.weeks.collectAsStateWithLifecycle()
@@ -1481,64 +1480,21 @@ private fun LessonNoteDialog(
     val focusRequester = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
 
-    Dialog(onDismissRequest = onDismiss) {
-        val keyboard = LocalSoftwareKeyboardController.current
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerHigh,
-            contentColor = colors.onSurface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = colors.primary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Ghi chú",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Đóng",
-                            modifier = Modifier.size(20.dp),
-                            tint = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                Text(
-                    text = lesson.tenMon,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ghi chú") },
+        icon = { Icon(Icons.Default.Edit, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp)) },
+        text = {
+            val keyboard = LocalSoftwareKeyboardController.current
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(lesson.tenMon, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 TextField(
                     value = note,
-                    onValueChange = { value ->
-                        if (value.length <= 500) note = value
-                    },
+                    onValueChange = { value -> if (value.length <= 500) note = value },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    placeholder = {
-                        Text("Nhập ghi chú buổi học…", style = MaterialTheme.typography.bodyMedium)
-                    },
-                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("Nhập ghi chú buổi học…", style = MaterialTheme.typography.bodyMedium) },
+                    shape = AppDialogDefaults.inputShape,
                     minLines = 2,
                     maxLines = 6,
                     colors = TextFieldDefaults.colors(
@@ -1559,22 +1515,16 @@ private fun LessonNoteDialog(
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Button(
-                        onClick = { onSave(note.trim()) },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
-                    ) {
-                        Text("Lưu")
-                    }
+                    AppDialogPrimaryButton(onClick = { onSave(note.trim()) }) { Text("Lưu") }
                 }
             }
-        }
-        LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
-            withFrameNanos { }
-            keyboard?.show()
-        }
-    }
+            LaunchedEffect(Unit) {
+                focusRequester.requestFocus()
+                withFrameNanos { }
+                keyboard?.show()
+            }
+        },
+    )
 }
 
 @Composable

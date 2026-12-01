@@ -2,6 +2,10 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppLoadingDialog
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import androidx.compose.animation.AnimatedVisibility
@@ -53,7 +57,6 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,7 +70,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,7 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sv.tnu.ui.expressive.expressiveClickable
 import com.sv.tnu.grades.GradeCourse
 import com.sv.tnu.grades.GradeOverview
@@ -334,25 +335,13 @@ fun GradesScreen(
         }
 
         if (isRefreshing) {
-            Dialog(
-                onDismissRequest = {},
-                properties = DialogProperties(
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                    usePlatformDefaultWidth = false,
-                ),
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LoadingIndicator(modifier = Modifier.size(42.dp), color = MaterialTheme.colorScheme.primary)
-                }
+            AppLoadingDialog {
+                LoadingIndicator(modifier = Modifier.size(42.dp), color = MaterialTheme.colorScheme.primary)
             }
         }
 
         if (errorMessage != null) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = viewModel::dismissError,
                 icon = {
                     Icon(
@@ -364,7 +353,6 @@ fun GradesScreen(
                 title = {
                     Text(
                         text = "Không thể tải bảng điểm",
-                        fontWeight = FontWeight.Bold,
                     )
                 },
                 text = {
@@ -374,11 +362,11 @@ fun GradesScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = viewModel::dismissError) {
+                    AppDialogPrimaryButton(onClick = viewModel::dismissError) {
                         Text("Đóng")
                     }
                 },
-                shape = RoundedCornerShape(22.dp),
+
             )
         }
     }
@@ -688,8 +676,9 @@ private fun SemesterSelectionDialog(
     onDismiss: () -> Unit,
     isDark: Boolean,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
+        scrollContent = false,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -703,7 +692,6 @@ private fun SemesterSelectionDialog(
                 )
                 Text(
                     text = "Chọn học kỳ",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 )
             }
         },
@@ -745,12 +733,10 @@ private fun SemesterSelectionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogPrimaryButton(onClick = onDismiss) {
                 Text("Đóng")
             }
         },
-        shape = RoundedCornerShape(20.dp),
-        containerColor = if (isDark) Color(0xFF19212E) else Color.White,
     )
 }
 

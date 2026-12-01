@@ -2,31 +2,26 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppLoadingDialog
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -66,24 +61,12 @@ fun TimetableSyncDialog(
     val failure = (status as? TimetableSyncStatus.Failure)?.detail
 
     if (loading) {
-        Dialog(
-            onDismissRequest = {},
-            properties = DialogProperties(
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false,
-                usePlatformDefaultWidth = false,
-            ),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                ContainedLoadingIndicator(
-                    modifier = Modifier.size(64.dp),
-                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    indicatorColor = MaterialTheme.colorScheme.primary,
-                )
-            }
+        AppLoadingDialog {
+            ContainedLoadingIndicator(
+                modifier = Modifier.size(64.dp),
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                indicatorColor = MaterialTheme.colorScheme.primary,
+            )
         }
         return
     }
@@ -96,9 +79,8 @@ fun TimetableSyncDialog(
         return
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
         icon = {
             val icon = if (failure != null) Icons.Default.ErrorOutline else Icons.Default.WarningAmber
             Icon(
@@ -111,7 +93,6 @@ fun TimetableSyncDialog(
         title = {
             Text(
                 text = if (failure != null) "Đồng bộ thất bại" else "Đồng bộ chưa hoàn tất",
-                fontWeight = FontWeight.Bold,
             )
         },
         text = {
@@ -133,7 +114,7 @@ fun TimetableSyncDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogPrimaryButton(onClick = onDismiss) {
                 Text("Đóng")
             }
         },

@@ -2,6 +2,12 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppDialogDefaults
+import com.sv.tnu.ui.components.AppDialogTitle
+import com.sv.tnu.ui.components.AppDialogSecondaryButton
+import com.sv.tnu.ui.components.AppDialogPrimaryButton
+import com.sv.tnu.ui.components.AppDialog
+
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import android.Manifest
@@ -47,7 +53,6 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,7 +71,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -211,13 +215,12 @@ fun SettingsScreen(
             TimePickerDialog(
                 onDismissRequest = { editingReminderTomorrow = null },
                 title = {
-                    Text(
-                        text = if (editingTomorrow) "Thông báo lịch ngày mai" else "Thông báo lịch hôm nay",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    AppDialogTitle {
+                        Text(if (editingTomorrow) "Thông báo lịch ngày mai" else "Thông báo lịch hôm nay")
+                    }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    AppDialogPrimaryButton(onClick = {
                         val newMinutes = timeState.hour * 60 + timeState.minute
                         if (editingTomorrow) {
                             tomorrowMinutes = newMinutes
@@ -231,7 +234,7 @@ fun SettingsScreen(
                     }) { Text("Lưu") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingReminderTomorrow = null }) { Text("Hủy") }
+                    AppDialogSecondaryButton(onClick = { editingReminderTomorrow = null }) { Text("Hủy") }
                 },
                 modeToggleButton = {
                     IconButton(onClick = { useKeyboard = !useKeyboard }) {
@@ -241,7 +244,7 @@ fun SettingsScreen(
                         )
                     }
                 },
-                shape = RoundedCornerShape(24.dp),
+                shape = AppDialogDefaults.shape,
             ) {
                 if (useKeyboard) TimeInput(state = timeState)
                 else TimePicker(state = timeState)
@@ -639,14 +642,13 @@ fun SettingsScreen(
 
         // Hộp thoại xác nhận đăng xuất tài khoản
         if (showLogoutDialog) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { showLogoutDialog = false },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = if (isDark) Color(0xFF19212E) else Color.White,
+                showClose = false,
+
                 title = {
                     Text(
                         text = "Đăng xuất tài khoản",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     )
                 },
                 text = {
@@ -656,7 +658,8 @@ fun SettingsScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(
+                    AppDialogPrimaryButton(
+                        destructive = true,
                         onClick = {
                             showLogoutDialog = false
                             onLogout()
@@ -664,13 +667,11 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = "Đăng xuất",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showLogoutDialog = false }) {
+                    AppDialogSecondaryButton(onClick = { showLogoutDialog = false }) {
                         Text("Hủy")
                     }
                 },
@@ -681,14 +682,13 @@ fun SettingsScreen(
         if (showExamDialog) {
             val cachedExams by timetableViewModel.allExams.collectAsState()
             val exams = cachedExams.orEmpty()
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { showExamDialog = false },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = if (isDark) Color(0xFF19212E) else Color.White,
+                scrollContent = false,
+
                 title = {
                     Text(
                         text = if (selectedSemesters.isEmpty()) "Lịch thi • Tất cả học kỳ" else "Lịch thi ${selectedSemesters.sorted().joinToString(" // ")}",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     )
                 },
                 text = {
@@ -802,7 +802,7 @@ fun SettingsScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showExamDialog = false }) {
+                    AppDialogPrimaryButton(onClick = { showExamDialog = false }) {
                         Text("Đóng")
                     }
                 },
