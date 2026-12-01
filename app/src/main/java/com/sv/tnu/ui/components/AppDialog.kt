@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,7 +148,7 @@ internal fun AppDialogSecondaryButton(onClick: () -> Unit, content: @Composable 
     TextButton(onClick = onClick, shape = CircleShape) { content() }
 }
 
-/** Non-dismissible, compact loading state with the existing indicator supplied by the caller. */
+/** Preserve the 435dev loading overlay: centered indicator, no additional surface. */
 @Composable
 internal fun AppLoadingDialog(content: @Composable () -> Unit) {
     Dialog(
@@ -155,16 +156,14 @@ internal fun AppLoadingDialog(content: @Composable () -> Unit) {
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
-            shape = AppDialogDefaults.shape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                content()
-            }
+            content()
         }
     }
 }
