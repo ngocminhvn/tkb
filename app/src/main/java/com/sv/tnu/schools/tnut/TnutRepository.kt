@@ -2,7 +2,6 @@ package com.sv.tnu.schools.tnut
 
 import android.content.Context
 import android.util.Log
-import com.sv.tnu.notifications.ScheduleChangeNotifications
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.sv.tnu.rust.RustPortalCore
@@ -111,9 +110,6 @@ class TnutRepository(
                 currentCoroutineContext().ensureActive()
                 dao.commitPortalTimetable(hocKy, today, raw, useCurrentPeriods).also {
                     currentCoroutineContext().ensureActive()
-                    if (it.hasDatedLessons && authStore.markScheduleBaseline("lessons_$hocKy") && authStore.notifyScheduleChanges) {
-                        ScheduleChangeNotifications.post(context, hocKy, null, it.noticeFlags)
-                    }
                 }
             }
             Result.success(committed)
@@ -206,9 +202,6 @@ class TnutRepository(
                 currentCoroutineContext().ensureActive()
                 val commit = dao.commitPortalExamPages(hocKy, isGiuaKy, pages, today)
                 currentCoroutineContext().ensureActive()
-                if (commit.published && authStore.markScheduleBaseline("exams_${hocKy}_$isGiuaKy") && authStore.notifyScheduleChanges) {
-                    ScheduleChangeNotifications.post(context, hocKy, isGiuaKy, commit.noticeFlags)
-                }
                 if (commit.published && !isGiuaKy && !authStore.hasCommittedFinalExams(hocKy)) {
                     authStore.markFinalExamsCommitted(hocKy)
                 }

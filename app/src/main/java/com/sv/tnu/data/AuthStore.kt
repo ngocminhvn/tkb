@@ -71,17 +71,6 @@ class AuthStore(context: Context) {
         prefs.edit().putString("sync_schedule_$source", schedule).apply()
     }
 
-    var notifyScheduleChanges: Boolean
-        get() = prefs.getBoolean("notify_schedule_changes", false)
-        set(value) = prefs.edit().putBoolean("notify_schedule_changes", value).apply()
-
-    fun markScheduleBaseline(source: String): Boolean {
-        val key = "sync_baseline_${username.orEmpty()}_$source"
-        val alreadySynced = prefs.getBoolean(key, false)
-        if (!alreadySynced) prefs.edit().putBoolean(key, true).apply()
-        return alreadySynced
-    }
-
     fun hasCommittedFinalExams(semester: Int): Boolean =
         prefs.getBoolean("portal_final_exams_$semester", false)
 
