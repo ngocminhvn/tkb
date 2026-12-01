@@ -5,6 +5,20 @@ package com.sv.tnu.ui
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import android.util.Log
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -55,7 +69,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1464,44 +1477,104 @@ private fun LessonNoteDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    var note by remember(lesson.occurrenceId, initialNote) { mutableStateOf(initialNote) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ghi chú buổi học") },
-        text = {
-            Column {
+    var note by rememberSaveable(lesson.occurrenceId, initialNote) { mutableStateOf(initialNote) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = colors.primary,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Ghi chú",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Đóng",
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.onSurfaceVariant,
+                        )
+                    }
+                }
                 Text(
                     text = lesson.tenMon,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
+                TextField(
                     value = note,
                     onValueChange = { value ->
                         if (value.length <= 500) note = value
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Nội dung") },
-                    placeholder = { Text("Ví dụ: Mang laptop, nộp bài tập…") },
-                    minLines = 3,
-                    maxLines = 6,
-                    supportingText = {
-                        Text(if (note.isBlank()) "Để trống để xoá ghi chú" else "${note.length}/500")
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    placeholder = {
+                        Text("Nhập ghi chú buổi học…", style = MaterialTheme.typography.bodyMedium)
                     },
+                    shape = RoundedCornerShape(16.dp),
+                    minLines = 2,
+                    maxLines = 6,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerLowest,
+                        unfocusedContainerColor = colors.surfaceContainerLowest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (note.isBlank()) "Để trống để xoá ghi chú" else "${note.length}/500",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = { onSave(note.trim()) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+                    ) {
+                        Text("Lưu")
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(note.trim()) }) {
-                Text("Lưu")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Huỷ")
-            }
-        },
-    )
+        }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+            withFrameNanos { }
+            keyboard?.show()
+        }
+    }
 }
 
 @Composable
