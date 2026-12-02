@@ -60,7 +60,7 @@ class GradeViewModel(
         if (target != null && semesters.any { it.hocKy == target }) {
             return target
         }
-        return semesters.lastOrNull()?.hocKy
+        return semesters.maxByOrNull { it.hocKy }?.hocKy
     }
 
     fun autoSelectCurrentSemester() {
@@ -115,7 +115,7 @@ class GradeViewModel(
         result.onSuccess { transcript ->
             hasSyncedInSession = true
             _uiState.value = GradeUiState.Success(transcript, isOffline = false)
-            if (_selectedSemester.value == null || !hasInitializedSemester) {
+            if (!hasInitializedSemester || _selectedSemester.value?.let { id -> transcript.semesters.none { it.hocKy == id } } == true) {
                 _selectedSemester.value = resolveCurrentSemester(transcript.semesters)
                 hasInitializedSemester = true
             }

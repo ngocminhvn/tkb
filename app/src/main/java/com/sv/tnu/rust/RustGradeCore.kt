@@ -187,11 +187,28 @@ object RustGradeCore {
             symbols[k] = v
         }
         reader.finish()
+        // Older TKB1G caches contain an incorrect overview but intact semester snapshots.
+        // Normalize on decode so existing offline caches are corrected without migration.
+        val orderedSemesters = semesters.sortedBy { it.hocKy }
+        fun validNumber(value: String): Boolean =
+            value.trim().toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } == true
+        fun portalValue(value: String?): String = value.orEmpty().takeUnless { it == "-" }.orEmpty()
+        val latest = orderedSemesters.lastOrNull {
+            validNumber(it.dtbTichLuy4) || validNumber(it.dtbTichLuy10) ||
+                validNumber(it.soTinChiTichLuy)
+        }
+        val normalizedOverview = overview.copy(
+            dtbTichLuy4 = portalValue(latest?.dtbTichLuy4),
+            dtbTichLuy10 = portalValue(latest?.dtbTichLuy10),
+            soTinChiTichLuy = portalValue(latest?.soTinChiTichLuy),
+            xepLoaiHocTap = portalValue(latest?.xepLoaiHocTap),
+            totalPassedCredits = portalValue(latest?.soTinChiTichLuy),
+        )
         return GradeTranscript(
             studentId = studentId,
             studentName = studentName,
-            semesters = semesters,
-            overview = overview,
+            semesters = orderedSemesters,
+            overview = normalizedOverview,
             updatedAt = updatedAt,
             symbols = symbols,
         )

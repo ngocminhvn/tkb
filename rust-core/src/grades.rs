@@ -26,21 +26,6 @@ fn format_hoc_ky_name(code: &str) -> String {
     format!("Học kỳ {trimmed}")
 }
 
-fn classify_gpa(gpa4_str: &str) -> &'static str {
-    let Ok(gpa) = gpa4_str.trim().parse::<f64>() else { return ""; };
-    if gpa >= 3.6 {
-        "Xuất sắc"
-    } else if gpa >= 3.2 {
-        "Giỏi"
-    } else if gpa >= 2.5 {
-        "Khá"
-    } else if gpa >= 2.0 {
-        "Trung bình"
-    } else {
-        "Yếu"
-    }
-}
-
 fn determine_is_dat(ket_qua: &str, diem_chu: &str, diem_tk: &str) -> bool {
     let kq_lower = ket_qua.to_lowercase();
     if kq_lower.contains("không") {
@@ -258,23 +243,23 @@ pub fn parse_and_pack_grades(
         });
     }
 
-    // Determine cumulative overview
+    // Each semester carries the portal's cumulative snapshot. Never recompute GPA.
+    processed_semesters.sort_by(|a, b| a.hoc_ky.cmp(&b.hoc_ky));
+    let valid_number = |value: &str| value.trim().parse::<f64>()
+        .map(|number| number.is_finite() && number >= 0.0)
+        .unwrap_or(false);
     let latest_cum = processed_semesters.iter().rev().find(|s| {
-        !s.dtb_tich_luy_4.is_empty() && s.dtb_tich_luy_4 != "-" && s.dtb_tich_luy_4 != "0"
-    }).or_else(|| processed_semesters.last());
-
+        valid_number(&s.dtb_tich_luy_4) || valid_number(&s.dtb_tich_luy_10)
+            || valid_number(&s.so_tin_chi_tich_luy)
+    });
+    let portal_value = |value: &str| if value == "-" { String::new() } else { value.to_string() };
     let (gpa4, gpa10, tc_tich_luy, xep_loai) = match latest_cum {
-        Some(s) => {
-            let g4 = if s.dtb_tich_luy_4 != "-" { s.dtb_tich_luy_4.clone() } else { String::new() };
-            let g10 = if s.dtb_tich_luy_10 != "-" { s.dtb_tich_luy_10.clone() } else { String::new() };
-            let tc = if s.so_tin_chi_tich_luy != "-" { s.so_tin_chi_tich_luy.clone() } else { String::new() };
-            let xl = if !s.xep_loai_tkb_hk.is_empty() && s.xep_loai_tkb_hk != "-" {
-                s.xep_loai_tkb_hk.clone()
-            } else {
-                classify_gpa(&g4).to_string()
-            };
-            (g4, g10, tc, xl)
-        }
+        Some(s) => (
+            portal_value(&s.dtb_tich_luy_4),
+            portal_value(&s.dtb_tich_luy_10),
+            portal_value(&s.so_tin_chi_tich_luy),
+            portal_value(&s.xep_loai_tkb_hk),
+        ),
         None => (String::new(), String::new(), String::new(), String::new()),
     };
 

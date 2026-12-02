@@ -463,7 +463,7 @@ private fun GradeContent(
 
     val filteredSemesters = remember(transcript.semesters, selectedSemester, searchQuery) {
         val base = if (selectedSemester == null) {
-            transcript.semesters
+            transcript.semesters.sortedByDescending { it.hocKy }
         } else {
             transcript.semesters.filter { it.hocKy == selectedSemester }
         }
@@ -667,8 +667,7 @@ private fun SemesterSelectCard(
 
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .expressiveClickable { showDialog = true },
+            .fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = AppCardDefaults.colors(),
         border = AppCardDefaults.border(),
@@ -676,7 +675,7 @@ private fun SemesterSelectCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().expressiveClickable { showDialog = true },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -710,7 +709,7 @@ private fun SemesterSelectCard(
                             text = displayText,
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -725,34 +724,7 @@ private fun SemesterSelectCard(
             }
 
             if (selectedSemester != null) {
-                val hasStats = (selectedSemester.dtbHk4.isNotBlank() && selectedSemester.dtbHk4 != "-") ||
-                    (selectedSemester.dtbHk10.isNotBlank() && selectedSemester.dtbHk10 != "-") ||
-                    (selectedSemester.soTinChiHk.isNotBlank() && selectedSemester.soTinChiHk != "-") ||
-                    (selectedSemester.diemRlHk.isNotBlank() && selectedSemester.diemRlHk != "-")
-                if (hasStats) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (selectedSemester.dtbHk4.isNotBlank() && selectedSemester.dtbHk4 != "-") {
-                            SemesterStatBadge(label = "TB (4)", value = selectedSemester.dtbHk4, isPrimary = true)
-                        }
-                        if (selectedSemester.dtbHk10.isNotBlank() && selectedSemester.dtbHk10 != "-") {
-                            SemesterStatBadge(label = "TB (10)", value = selectedSemester.dtbHk10)
-                        }
-                        if (selectedSemester.soTinChiHk.isNotBlank() && selectedSemester.soTinChiHk != "-") {
-                            SemesterStatBadge(label = "Đạt", value = "${selectedSemester.soTinChiHk} TC")
-                        }
-                        if (selectedSemester.diemRlHk.isNotBlank() && selectedSemester.diemRlHk != "-") {
-                            SemesterStatBadge(label = "ĐRL", value = selectedSemester.diemRlHk)
-                        }
-                    }
-                }
+                SemesterStatistics(semester = selectedSemester)
             }
         }
     }
@@ -819,7 +791,7 @@ private fun SemesterSelectionDialog(
                 )
 
                 // Hiển thị các học kỳ từ mới nhất đến cũ hơn
-                semesters.reversed().forEach { sem ->
+                semesters.sortedByDescending { it.hocKy }.forEach { sem ->
                     val isSelected = selectedSemesterId == sem.hocKy
                     val subtitle = buildString {
                         if (sem.dtbHk4.isNotBlank() && sem.dtbHk4 != "-") append("GPA: ${sem.dtbHk4}")
@@ -917,7 +889,6 @@ private fun OverviewGpaCard(
     val gpa4 = overview.dtbTichLuy4.ifBlank { "--" }
     val gpa10 = overview.dtbTichLuy10.ifBlank { "--" }
     val tc = overview.soTinChiTichLuy.ifBlank { "--" }
-    val xepLoai = overview.xepLoaiHocTap.ifBlank { "Chưa xếp loại" }
 
     val gradientBrush = remember(isDark) {
         if (isDark) {
@@ -983,21 +954,7 @@ private fun OverviewGpaCard(
                         )
                     }
 
-                    if (xepLoai.isNotBlank() && xepLoai != "Chưa xếp loại") {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = xepLoai,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -1084,32 +1041,89 @@ private fun SemesterHeaderCard(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            val hasStats = (semester.dtbHk4.isNotBlank() && semester.dtbHk4 != "-") ||
-                (semester.dtbHk10.isNotBlank() && semester.dtbHk10 != "-") ||
-                (semester.soTinChiHk.isNotBlank() && semester.soTinChiHk != "-") ||
-                (semester.diemRlHk.isNotBlank() && semester.diemRlHk != "-")
-            if (hasStats) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (semester.dtbHk4.isNotBlank() && semester.dtbHk4 != "-") {
-                        SemesterStatBadge(label = "TB (4)", value = semester.dtbHk4, isPrimary = true)
+            SemesterStatistics(semester = semester)
+        }
+    }
+}
+
+@Composable
+private fun SemesterStatistics(semester: GradeSemester) {
+    var expanded by rememberSaveable(semester.hocKy) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    fun available(value: String) = value.isNotBlank() && value != "-"
+    fun credits(value: String) = if (available(value)) "${value} TC" else value
+    val summary = listOf(
+        "TB (4)" to semester.dtbHk4,
+        "TB (10)" to semester.dtbHk10,
+        "Đạt" to credits(semester.soTinChiHk),
+    )
+    val detail = listOf(
+        "Điểm rèn luyện" to semester.diemRlHk,
+        "Xếp loại rèn luyện" to semester.phanLoaiRlHk,
+        "Phân loại học tập HK" to semester.xepLoaiHocTap,
+        "ĐRL tích lũy" to semester.diemRlTichLuy,
+    )
+    val cumulative = listOf(
+        "Hệ 4" to semester.dtbTichLuy4,
+        "Hệ 10" to semester.dtbTichLuy10,
+        "Tín chỉ" to credits(semester.soTinChiTichLuy),
+    )
+    if ((summary + detail + cumulative).none { available(it.second) }) return
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 10.dp),
+        color = colors.outlineVariant.copy(alpha = 0.5f),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        summary.forEachIndexed { index, (label, value) ->
+            if (available(value)) SemesterStatBadge(label, value, isPrimary = index == 0)
+        }
+    }
+    AnimatedVisibility(visible = expanded) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizontalDivider(modifier = Modifier.padding(top = 10.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
+            Text(
+                text = "Tích lũy đến hết học kỳ này",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                cumulative.forEach { (label, value) ->
+                    Column {
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface)
                     }
-                    if (semester.dtbHk10.isNotBlank() && semester.dtbHk10 != "-") {
-                        SemesterStatBadge(label = "TB (10)", value = semester.dtbHk10)
-                    }
-                    if (semester.soTinChiHk.isNotBlank() && semester.soTinChiHk != "-") {
-                        SemesterStatBadge(label = "Đạt", value = "${semester.soTinChiHk} TC")
-                    }
-                    if (semester.diemRlHk.isNotBlank() && semester.diemRlHk != "-") {
-                        SemesterStatBadge(label = "ĐRL", value = semester.diemRlHk)
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+            detail.forEachIndexed { index, (label, value) ->
+                if (index < 2 || available(value)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(
+                            text = value.ifBlank { "Chưa có" },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (index == 2) colors.primary else colors.onSurface,
+                        )
                     }
                 }
             }
         }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(top = 10.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (expanded) "Thu gọn" else "Xem thống kê học kỳ", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
     }
 }
 
