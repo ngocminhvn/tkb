@@ -290,11 +290,27 @@ class TimetableViewModel(
     private val _showExamsOnHome = MutableStateFlow(authStore.showExamsOnHome)
     val showExamsOnHome: StateFlow<Boolean> = _showExamsOnHome.asStateFlow()
 
-    val allExams: StateFlow<List<ExamEntity>?> = _activeSemesters.filterNotNull()
-        .flatMapLatest { terms ->
-            repository.examSnapshot(terms)
-                .map<List<ExamEntity>, List<ExamEntity>?> { it }
+    // Refresh the date even when the Settings tab stays open across midnight.
+    private val examToday = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(RustScheduleCore.localTodayYmd())
+            val midnight = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            delay((midnight - System.currentTimeMillis() + 100L).coerceAtLeast(1000L))
         }
+    }
+
+    val allExams: StateFlow<List<ExamEntity>?> = combine(
+        _activeSemesters.filterNotNull().flatMapLatest { repository.examSnapshot(it) },
+        combine(examToday, _todayYmd) { _, _ -> RustScheduleCore.localTodayYmd() },
+    ) { exams, today ->
+        exams.filter { it.ngayThi.isNotBlank() && it.ngayThi >= today }
+    }
         .catch { cause ->
             if (cause is CancellationException) throw cause
             Log.w("TimetableViewModel", "Could not load cached exams", cause)
@@ -302,13 +318,12 @@ class TimetableViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
-    val examCount: StateFlow<CachedExamCount> = _activeSemesters.filterNotNull()
-        .flatMapLatest { repository.examCountFlow(it) }
-        .catch { cause ->
-            if (cause is CancellationException) throw cause
-            Log.w("TimetableViewModel", "Could not count cached exams", cause)
+    val examCount: StateFlow<CachedExamCount> = allExams
+        .map { exams ->
+            val upcoming = exams.orEmpty()
+            CachedExamCount(upcoming.size, upcoming.count { !it.isHoanThi })
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), CachedExamCount(0, 0))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), CachedExamCount(0, 0))
 
     internal val timeline = combine(
         schedule.filterNotNull(),
@@ -604,6 +619,7 @@ class TimetableViewModel(
     }
 
     suspend fun waitForNextAutoSync(): Long {
+        updateToday()
         while (syncJob?.isActive == true) syncJob?.join()
         if (!authStore.isLoggedIn) return SYNC_DAY_MILLIS
         val now = System.currentTimeMillis()
