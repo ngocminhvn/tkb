@@ -1211,15 +1211,16 @@ private fun CourseDetailsDialog(course: GradeCourse, onDismiss: () -> Unit) {
                     Text("Chưa có điểm thành phần", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
-                if (course.diemGiuaKy.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("giữa kỳ", ignoreCase = true) }) {
-                    ComponentTableRow("Giữa kỳ", "", course.diemGiuaKy)
-                }
                 if (course.diemThi.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("thi", ignoreCase = true) }) {
                     ComponentTableRow("Điểm thi", "", course.diemThi)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Kết quả", color = colors.onSurfaceVariant)
-                    Text(course.ketQua.ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (course.ketQua.trim() == "1") "Đạt" else course.ketQua.ifBlank { "—" },
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (course.ketQua.trim() == "1") Color(0xFF10B981) else colors.onSurface,
+                    )
                 }
             }
         },
