@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -531,12 +533,13 @@ fun QuizScreen(
                     ) {
                         // 1. Hàng 2 thẻ: Import đề & chọn bộ đề để làm lại câu sai
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .expressiveClickable(enabled = !busy) { filePicker.launch(arrayOf("*/*")) },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = AppCardDefaults.colors(lightContainer = Color(0xFFF4F6FA)),
@@ -567,6 +570,7 @@ fun QuizScreen(
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .expressiveClickable(enabled = !busy) {
                                         showReviewDeckPicker = true
                                     },
