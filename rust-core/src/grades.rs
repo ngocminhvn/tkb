@@ -179,12 +179,9 @@ pub fn parse_and_pack_grades(
             let diem_tk = val_to_str(course.get("diem_tk")).trim().to_string();
             let diem_tk_so = val_to_str(course.get("diem_tk_so")).trim().to_string();
             let diem_chu = val_to_str(course.get("diem_tk_chu")).trim().to_uppercase();
-            let mut ket_qua = val_to_str(course.get("ket_qua")).trim().to_string();
-
-            let is_dat = determine_is_dat(&ket_qua, &diem_chu, &diem_tk);
-            if ket_qua.is_empty() {
-                ket_qua = if is_dat { "Đạt".to_string() } else { "Không đạt".to_string() };
-            }
+            let ket_qua = val_to_str(course.get("ket_qua")).trim().to_string();
+            // Keep the API text unchanged; retain the binary boolean field for compatibility.
+            let is_dat = !ket_qua.is_empty() && determine_is_dat(&ket_qua, &diem_chu, &diem_tk);
 
             let comp_arr = course.get("ds_diem_thanh_phan")
                 .and_then(|v| v.as_array())

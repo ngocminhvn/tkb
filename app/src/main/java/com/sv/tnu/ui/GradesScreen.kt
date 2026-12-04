@@ -122,7 +122,6 @@ fun GradesScreen(
     val uiState by viewModel.uiState.collectAsState()
     val selectedSemester by viewModel.selectedSemester.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val expandedCourses by viewModel.expandedCourses.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
 
@@ -295,12 +294,10 @@ fun GradesScreen(
                             isOffline = true,
                             selectedSemester = selectedSemester,
                             searchQuery = searchQuery,
-                            expandedCourses = expandedCourses,
                             onSelectSemester = viewModel::selectSemester,
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            onToggleExpand = viewModel::toggleCourseExpanded,
                             contentPadding = contentPadding,
                         )
                     } else {
@@ -328,12 +325,10 @@ fun GradesScreen(
                             isOffline = true,
                             selectedSemester = selectedSemester,
                             searchQuery = searchQuery,
-                            expandedCourses = expandedCourses,
                             onSelectSemester = viewModel::selectSemester,
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            onToggleExpand = viewModel::toggleCourseExpanded,
                             contentPadding = contentPadding,
                         )
                     } else {
@@ -392,12 +387,10 @@ fun GradesScreen(
                         isOffline = state.isOffline,
                         selectedSemester = selectedSemester,
                         searchQuery = searchQuery,
-                        expandedCourses = expandedCourses,
                         onSelectSemester = viewModel::selectSemester,
                         onUpdateSearch = viewModel::updateSearchQuery,
                         canExport = canExport,
                         onExport = onExport,
-                        onToggleExpand = viewModel::toggleCourseExpanded,
                         contentPadding = contentPadding,
                     )
                 }
@@ -450,12 +443,10 @@ private fun GradeContent(
     isOffline: Boolean,
     selectedSemester: String?,
     searchQuery: String,
-    expandedCourses: Set<String>,
     onSelectSemester: (String?) -> Unit,
     onUpdateSearch: (String) -> Unit,
     canExport: Boolean,
     onExport: () -> Unit,
-    onToggleExpand: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -478,6 +469,15 @@ private fun GradeContent(
                 if (matchingCourses.isNotEmpty()) sem.copy(courses = matchingCourses) else null
             }
         }
+    }
+
+    var selectedCourseKey by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    val selectedCourse = selectedCourseKey?.let { (term, code, group) ->
+        transcript.semesters.firstOrNull { it.hocKy == term }?.courses
+            ?.firstOrNull { it.maMon == code && it.nhomTo == group }
+    }
+    selectedCourse?.let { course ->
+        CourseDetailsDialog(course, onDismiss = { selectedCourseKey = null })
     }
 
     LazyColumn(
@@ -630,15 +630,23 @@ private fun GradeContent(
                     }
                 }
 
-                items(semester.courses, key = { "${semester.hocKy}_${it.maMon}_${it.nhomTo}" }) { course ->
-                    val courseKey = "${semester.hocKy}_${course.maMon}_${course.nhomTo}"
-                    val isExpanded = expandedCourses.contains(courseKey)
-                    CourseGradeCard(
-                        course = course,
-                        isExpanded = isExpanded,
-                        onToggle = { onToggleExpand(courseKey) },
-                        isDark = isDark,
-                    )
+                item(key = "table_${semester.hocKy}") {
+                    if (semester.courses.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppCardDefaults.shape,
+                            colors = AppCardDefaults.colors(),
+                            elevation = AppCardDefaults.elevation(),
+                        ) {
+                            GradeTableRow()
+                            semester.courses.forEach { course ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                GradeTableRow(course) {
+                                    selectedCourseKey = Triple(semester.hocKy, course.maMon, course.nhomTo)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1130,230 +1138,92 @@ private fun SemesterStatBadge(
 }
 
 @Composable
-private fun CourseGradeCard(
-    course: GradeCourse,
-    isExpanded: Boolean,
-    onToggle: () -> Unit,
-    isDark: Boolean,
-) {
-    val gradeColor = gradeColorFor(course.diemChu)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppCardDefaults.shape,
-        colors = AppCardDefaults.colors(),
-        elevation = AppCardDefaults.elevation(),
+private fun GradeTableRow(course: GradeCourse? = null, onClick: () -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    val header = course == null
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (header) Modifier.background(colors.surfaceContainerHighest) else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .expressiveClickable(onClick = onToggle)
-                .padding(16.dp),
-        ) {
-            // Tiêu đề môn học: Mã môn, Nhóm tổ, Số tín chỉ và Badge điểm chữ
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // Mã môn học
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isDark) Color(0xFF233249) else Color(0xFFE2E8F0))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = course.maMon,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    if (course.nhomTo.isNotBlank()) {
-                        Text(
-                            text = "Nhóm ${course.nhomTo}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    if (course.soTinChi.isNotBlank()) {
-                        Text(
-                            text = "• ${course.soTinChi} TC",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // Điểm chữ (A, B, C, D, F, M)
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(gradeColor.copy(alpha = 0.18f))
-                        .border(1.5.dp, gradeColor, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = course.diemChu.ifBlank { "-" },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = gradeColor,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Tên môn học
+        Column(modifier = Modifier.weight(3.6f)) {
             Text(
-                text = course.tenMon,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                course?.tenMon ?: "Môn học",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Các cột điểm chính: Thi, Tổng kết hệ 10, Tổng kết hệ 4, Kết quả
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isDark) Color(0xFF1D2736) else Color(0xFFF8FAFC))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ScoreItem(label = "Điểm thi", value = course.diemThi.ifBlank { "-" })
-                ScoreItem(label = "Tổng kết (10)", value = course.diemTk10.ifBlank { "-" }, isBold = true)
-                ScoreItem(label = "Tổng kết (4)", value = course.diemTk4.ifBlank { "-" })
-
-                // Kết quả: Đạt hoặc Học lại
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (course.isDat) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Đạt",
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            "Đạt",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFF10B981),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Học lại",
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            "Học lại",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFFEF4444),
-                        )
-                    }
-                }
+            if (course != null) {
+                Text(course.maMon, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-
-            // Mở rộng chi tiết các điểm thành phần (chuyên cần, giữa kỳ, kiểm tra...)
-            if (course.thanhPhan.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (isExpanded) "Thu gọn chi tiết" else "Xem ${course.thanhPhan.size} điểm thành phần",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = isExpanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDark) Color(0xFF111A28) else Color(0xFFF1F5F9))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "Chi tiết điểm thành phần:",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        course.thanhPhan.forEach { tp ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = tp.tenThanhPhan,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = tp.diem.ifBlank { "-" },
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        }
+        val values = if (course == null) listOf("TC", "Thi", "Hệ 10", "Hệ 4", "Chữ")
+            else listOf(course.soTinChi, course.diemThi, course.diemTk10, course.diemTk4, course.diemChu)
+        values.forEachIndexed { index, value ->
+            Text(
+                text = value.ifBlank { "—" },
+                modifier = Modifier.weight(if (index == 0 || index == 4) 0.8f else 1f),
+                textAlign = TextAlign.Center,
+                style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                fontWeight = if (header || index == 4) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (!header && index == 4) gradeColorFor(value) else colors.onSurface,
+            )
         }
     }
 }
 
 @Composable
-private fun ScoreItem(
-    label: String,
-    value: String,
-    isBold: Boolean = false,
-) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
-                fontFamily = FontFamily.Monospace,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+private fun CourseDetailsDialog(course: GradeCourse, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(course.tenMon) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    listOf(course.maMon, course.nhomTo.takeIf { it.isNotBlank() }?.let { "Nhóm $it" }.orEmpty(),
+                        course.soTinChi.takeIf { it.isNotBlank() }?.let { "$it TC" }.orEmpty())
+                        .filter { it.isNotBlank() }.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                HorizontalDivider()
+                if (course.thanhPhan.isNotEmpty()) {
+                    Text("Điểm thành phần", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    course.thanhPhan.forEach { component ->
+                        CourseDetailLine(component.tenThanhPhan.ifBlank { component.kyHieu }, component.diem)
+                    }
+                    HorizontalDivider()
+                }
+                if (course.diemGiuaKy.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("giữa kỳ", ignoreCase = true) }) {
+                    CourseDetailLine("Giữa kỳ", course.diemGiuaKy)
+                }
+                CourseDetailLine("Điểm thi", course.diemThi)
+                CourseDetailLine("Tổng kết hệ 10", course.diemTk10)
+                CourseDetailLine("Tổng kết hệ 4", course.diemTk4)
+                CourseDetailLine("Điểm chữ", course.diemChu)
+                CourseDetailLine("Kết quả", course.ketQua)
+            }
+        },
+        confirmButton = {
+            AppDialogPrimaryButton(onClick = onDismiss) { Text("Đóng") }
+        },
+    )
+}
+
+@Composable
+private fun CourseDetailLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.ifBlank { "—" }, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
