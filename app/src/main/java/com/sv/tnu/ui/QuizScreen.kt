@@ -2,6 +2,7 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
 
@@ -117,6 +118,9 @@ internal class QuizMockViewModel : ViewModel() {
 @Composable
 fun QuizScreen(
     onBack: () -> Unit,
+    headerViewModel: TimetableViewModel,
+    showHomeIcon: Boolean = false,
+    backButtonScale: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val context = LocalContext.current
@@ -504,14 +508,15 @@ fun QuizScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow(height = 48.dp) {
-                AppHeaderIconButton(isDark = isDark, icon = Icons.AutoMirrored.Filled.ArrowBack, description = "Quay lại", enabled = !busy && !answerPending) {
+            StudentHeader(
+                viewModel = headerViewModel,
+                showHomeIcon = showHomeIcon,
+                backButtonScale = backButtonScale,
+                onBack = {
                     if (page == QuizPage.LIBRARY) onBack() else returnToLibrary()
-                }
-
-
-
-            }
+                },
+                backEnabled = !busy && !answerPending,
+            )
         },
         containerColor = Color.Transparent,
     ) { scaffoldPadding ->

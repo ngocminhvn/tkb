@@ -2,6 +2,7 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
 import com.sv.tnu.ui.components.AppHeaderCircle
@@ -116,6 +117,8 @@ fun SettingsScreen(
     appUpdateViewModel: com.sv.tnu.update.AppUpdateViewModel,
     onLogout: () -> Unit,
     onBack: () -> Unit = {},
+    showHomeIcon: Boolean = false,
+    backButtonScale: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val isTnutStudent = authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT &&
@@ -244,15 +247,12 @@ fun SettingsScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow(height = 48.dp) {
-                AppHeaderIconButton(
-                    isDark = isDark,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    description = "Quay lại",
-                    onClick = onBack,
-                )
-
-            }
+            StudentHeader(
+                viewModel = timetableViewModel,
+                showHomeIcon = showHomeIcon,
+                backButtonScale = backButtonScale,
+                onBack = onBack,
+            )
         },
         containerColor = Color.Transparent,
     ) { innerPadding ->

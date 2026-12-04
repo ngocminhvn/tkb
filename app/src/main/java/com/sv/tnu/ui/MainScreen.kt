@@ -2,6 +2,7 @@ package com.sv.tnu.ui
 
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
+import com.sv.tnu.ui.components.StudentHeader
 
 import com.sv.tnu.ui.theme.AppCardDefaults
 
@@ -115,6 +116,22 @@ fun MainScreen(
     var showGrades by rememberSaveable { mutableStateOf(false) }
     val firstLoginRenderEpoch by timetableViewModel.firstLoginRenderEpoch.collectAsState()
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
+    val isHomeDestination = selectedIndex == NavigationTab.TIMETABLE.ordinal && !showQuiz && !showGrades
+    val backButtonScale = remember { Animatable(1f) }
+    var headerShowsHomeIcon by remember { mutableStateOf(isHomeDestination) }
+    LaunchedEffect(isHomeDestination) {
+        if (headerShowsHomeIcon != isHomeDestination) {
+            backButtonScale.animateTo(
+                targetValue = 0.72f,
+                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+            )
+            headerShowsHomeIcon = isHomeDestination
+            backButtonScale.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+            )
+        }
+    }
 
     val context = LocalContext.current
     LaunchedEffect(context) { com.sv.tnu.widget.NextLessonWidgetProvider.requestUpdate(context) }
@@ -267,6 +284,9 @@ fun MainScreen(
                     TimetableScreen(
                         viewModel = timetableViewModel,
                         contentPadding = PaddingValues(bottom = 88.dp),
+                        onHomeInfo = { appUpdateViewModel.checkForUpdate(manual = true) },
+                        showHomeIcon = headerShowsHomeIcon,
+                        backButtonScale = backButtonScale.value,
                     )
                 }
             }
@@ -282,16 +302,25 @@ fun MainScreen(
                     )
                     GradesScreen(
                         viewModel = gradesVm,
+                        headerViewModel = timetableViewModel,
                         onBack = { showGrades = false },
+                        showHomeIcon = headerShowsHomeIcon,
+                        backButtonScale = backButtonScale.value,
                         contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 } else if (showQuiz) {
                     QuizScreen(
                         onBack = { showQuiz = false },
+                        headerViewModel = timetableViewModel,
+                        showHomeIcon = headerShowsHomeIcon,
+                        backButtonScale = backButtonScale.value,
                         contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 } else {
                     MoreScreen(
+                        headerViewModel = timetableViewModel,
+                        showHomeIcon = headerShowsHomeIcon,
+                        backButtonScale = backButtonScale.value,
                         onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
                         onOpenGrades = { showGrades = true },
                         onOpenQuiz = { showQuiz = true },
@@ -307,6 +336,8 @@ fun MainScreen(
                     appUpdateViewModel = appUpdateViewModel,
                     onLogout = onLogout,
                     onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
+                    showHomeIcon = headerShowsHomeIcon,
+                    backButtonScale = backButtonScale.value,
                     contentPadding = PaddingValues(bottom = 88.dp),
                 )
             }
@@ -383,6 +414,9 @@ private fun MainDialogs(timetable: TimetableViewModel, update: AppUpdateViewMode
  */
 @Composable
 private fun MoreScreen(
+    headerViewModel: TimetableViewModel,
+    showHomeIcon: Boolean,
+    backButtonScale: Float,
     onBack: () -> Unit = {},
     onOpenGrades: () -> Unit,
     onOpenQuiz: () -> Unit,
@@ -391,15 +425,12 @@ private fun MoreScreen(
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     Scaffold(
         topBar = {
-            AppHeaderRow(height = 48.dp) {
-                AppHeaderIconButton(
-                    isDark = isDark,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    description = "Quay lại",
-                    onClick = onBack,
-                )
-
-            }
+            StudentHeader(
+                viewModel = headerViewModel,
+                showHomeIcon = showHomeIcon,
+                backButtonScale = backButtonScale,
+                onBack = onBack,
+            )
         },
         containerColor = Color.Transparent,
     ) { padding ->

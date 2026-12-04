@@ -2,6 +2,7 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
 import com.sv.tnu.ui.components.AppSummaryCard
@@ -114,7 +115,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun GradesScreen(
     viewModel: GradeViewModel,
+    headerViewModel: TimetableViewModel,
     onBack: () -> Unit,
+    showHomeIcon: Boolean = false,
+    backButtonScale: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val isDark = LocalGlassConfig.current.dark
@@ -183,7 +187,6 @@ fun GradesScreen(
         viewModel.autoSelectCurrentSemester()
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "spin")
     val spinAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
@@ -193,27 +196,14 @@ fun GradesScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow(height = 48.dp) {
-                // Nút quay lại kiểu Liquid Glass
-                AppHeaderIconButton(
-                    isDark = isDark,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    description = "Quay lại",
-                    onClick = onBack,
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Nút refresh xoay vòng
-                AppHeaderIconButton(
-                    isDark = isDark,
-                    icon = Icons.Default.Refresh,
-                    description = "Làm mới",
-                    enabled = !isRefreshing,
-                    rotation = if (isRefreshing) spinAngle else null,
-                    onClick = { viewModel.refresh() },
-                )
-            }
+            StudentHeader(
+                viewModel = headerViewModel,
+                showHomeIcon = showHomeIcon,
+                backButtonScale = backButtonScale,
+                onBack = onBack,
+                refreshingOverride = isRefreshing,
+                onRefresh = { viewModel.refresh() },
+            )
         },
         containerColor = Color.Transparent,
     ) { padding ->

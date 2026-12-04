@@ -2,6 +2,7 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
 import com.sv.tnu.ui.components.AppHeaderCircle
@@ -711,62 +712,11 @@ private data class TimetableListRow(
 fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    onHomeInfo: () -> Unit = {},
+    showHomeIcon: Boolean = true,
+    backButtonScale: Float = 1f,
 ) {
-    val availableSemesters by viewModel.availableSemesters.collectAsStateWithLifecycle()
-    val selectedSemesters by viewModel.selectedSemesters.collectAsStateWithLifecycle()
-    var showSemesterOptions by remember { mutableStateOf(false) }
-    var draftSemesters by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    if (showSemesterOptions) {
-        AppDialog(
-            onDismissRequest = { showSemesterOptions = false },
-            title = { Text("Hiển thị học kỳ") },
-            scrollContent = false,
-            showClose = false,
-            text = {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { draftSemesters = emptySet() },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(
-                            selected = draftSemesters.isEmpty(),
-                            onClick = { draftSemesters = emptySet() },
-                        )
-                        Text("Tất cả")
-                    }
-                    LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 300.dp)) {
-                        items(availableSemesters, key = { it }) { term ->
-                            val checked = term in draftSemesters
-                            val toggle = {
-                                draftSemesters = if (checked) draftSemesters - term else draftSemesters + term
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { toggle() },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = { toggle() })
-                                Text("Học kỳ $term")
-                            }
-                        }
-                    }
-                    Text(
-                        "Chỉ lọc lịch đang hiển thị. App vẫn tự đồng bộ tất cả học kỳ.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {
-                AppDialogPrimaryButton(onClick = {
-                    viewModel.setSelectedSemesters(draftSemesters)
-                    showSemesterOptions = false
-                }) { Text("Áp dụng") }
-            },
-            dismissButton = { AppDialogSecondaryButton(onClick = { showSemesterOptions = false }) { Text("Đóng") } },
-        )
-    }
     val weeks by viewModel.weeks.collectAsStateWithLifecycle()
-    val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
-    val studentName by viewModel.studentName.collectAsStateWithLifecycle()
     val timeline by viewModel.timeline.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val awaitingSync by viewModel.awaitingSync.collectAsStateWithLifecycle()
@@ -982,67 +932,15 @@ fun TimetableScreen(
     }
 
     val isDark = LocalGlassConfig.current.dark
-    val infiniteTransition = rememberInfiniteTransition(label = "spin")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(animation = tween(1000, easing = FastOutSlowInEasing)),
-        label = "spinAngle",
-    )
-
     Scaffold(
         topBar = {
-            // Student header follows the portal's avatar/name/ID layout.
-            // Use the app's blue primary instead of introducing teal accents.
-            AppHeaderRow(modifier = Modifier.background(Color.Transparent)) {
-                AppHeaderCircle(isDark = isDark, size = 42.dp) {
-                    UserAvatar(
-                        avatarPath = avatarPath,
-                        defaultIcon = Icons.Default.Person,
-                        modifier = Modifier.fillMaxSize(),
-                        iconSize = 22.dp,
-                        contentDescription = "Ảnh đại diện sinh viên",
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    if (!studentName.isNullOrBlank()) {
-                        Text(
-                            text = studentName.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = viewModel.studentId.ifBlank { "Chưa có MSSV" }.uppercase(Locale.ROOT),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = if (selectedSemesters.isEmpty()) "Học kỳ: Tất cả ▾"
-                            else "Học kỳ ${selectedSemesters.sorted().joinToString(" // ")} ▾",
-                        modifier = Modifier.clickable(enabled = !refreshing) {
-                            draftSemesters = selectedSemesters
-                            showSemesterOptions = true
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                    )
-                }
-                AppHeaderIconButton(
-                    isDark = isDark,
-                    icon = Icons.Default.Refresh,
-                    description = "Đồng bộ thời khóa biểu",
-                    enabled = !refreshing,
-                    rotation = if (refreshing) spinAngle else null,
-                    onClick = { viewModel.refresh() },
-                )
-            }
+            StudentHeader(
+                viewModel = viewModel,
+                showHomeIcon = showHomeIcon,
+                backButtonScale = backButtonScale,
+                onBack = {},
+                onHomeInfo = onHomeInfo,
+            )
         },
         containerColor = Color.Transparent,
     ) { padding ->
