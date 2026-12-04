@@ -449,7 +449,7 @@ private fun MoreScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "HỌC TẬP & ĐÀO TẠO",
+                text = "Công cụ khác",
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
