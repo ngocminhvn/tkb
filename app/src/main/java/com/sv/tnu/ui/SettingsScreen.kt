@@ -390,9 +390,9 @@ fun SettingsScreen(
                         ) {
                             StatItem(
                                 modifier = Modifier.weight(1f),
-                                label = "Nhận diện",
+                                label = "Sinh viên",
                                 value = if (authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT)
-                                    "SV TNUT" else "—",
+                                    "TNUT" else "—",
                             )
                             StatItem(
                                 modifier = Modifier.weight(1f),
@@ -788,9 +788,9 @@ private fun StatItem(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 maxLines = 1,
                 softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -798,9 +798,9 @@ private fun StatItem(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
