@@ -241,18 +241,14 @@ fun SettingsScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow {
+            AppHeaderRow(height = 48.dp) {
                 AppHeaderIconButton(
                     isDark = isDark,
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     description = "Quay lại",
                     onClick = onBack,
                 )
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = "Cài đặt",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                )
+
             }
         },
         containerColor = Color.Transparent,
@@ -261,6 +257,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .padding(contentPadding)
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -456,7 +453,7 @@ fun SettingsScreen(
             }
 
             // Khoảng đệm đáy để nội dung cuộn mượt mà trên thanh navigation bar
-            Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
 
         // Hộp thoại xác nhận đăng xuất tài khoản

@@ -391,20 +391,14 @@ private fun MoreScreen(
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     Scaffold(
         topBar = {
-            AppHeaderRow {
+            AppHeaderRow(height = 48.dp) {
                 AppHeaderIconButton(
                     isDark = isDark,
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     description = "Quay lại",
                     onClick = onBack,
                 )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = "Thêm",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    )
-                }
+
             }
         },
         containerColor = Color.Transparent,

@@ -34,11 +34,12 @@ import com.sv.tnu.ui.theme.AppCardDefaults
 @Composable
 internal fun AppHeaderRow(
     modifier: Modifier = Modifier,
+    height: Dp = 64.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().then(modifier)
-            .statusBarsPadding().height(64.dp).padding(horizontal = 20.dp),
+            .statusBarsPadding().height(height).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )

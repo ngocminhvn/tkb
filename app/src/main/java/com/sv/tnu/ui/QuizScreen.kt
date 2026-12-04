@@ -502,22 +502,11 @@ fun QuizScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow {
+            AppHeaderRow(height = 48.dp) {
                 AppHeaderIconButton(isDark = isDark, icon = Icons.AutoMirrored.Filled.ArrowBack, description = "Quay lại", enabled = !busy && !answerPending) {
                     if (page == QuizPage.LIBRARY) onBack() else returnToLibrary()
                 }
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = when (page) {
-                        QuizPage.LIBRARY -> "Ôn tập trắc nghiệm"
-                        QuizPage.PREVIEW -> "Kiểm tra đề"
-                        QuizPage.PRACTICE -> "Làm bài"
-                    },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+
 
 
             }

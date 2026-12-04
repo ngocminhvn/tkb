@@ -193,7 +193,7 @@ fun GradesScreen(
 
     Scaffold(
         topBar = {
-            AppHeaderRow {
+            AppHeaderRow(height = 48.dp) {
                 // Nút quay lại kiểu Liquid Glass
                 AppHeaderIconButton(
                     isDark = isDark,
@@ -202,15 +202,7 @@ fun GradesScreen(
                     onClick = onBack,
                 )
 
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Text(
-                    text = "Xem điểm",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Spacer(modifier = Modifier.weight(1f))
 
                 // Nút refresh xoay vòng
                 AppHeaderIconButton(
@@ -228,7 +220,8 @@ fun GradesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .padding(contentPadding),
         ) {
             when (val state = uiState) {
                 is GradeUiState.Loading -> {
@@ -242,7 +235,7 @@ fun GradesScreen(
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            contentPadding = contentPadding,
+                            contentPadding = PaddingValues(0.dp),
                         )
                     } else {
                         Box(
@@ -273,7 +266,7 @@ fun GradesScreen(
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            contentPadding = contentPadding,
+                            contentPadding = PaddingValues(0.dp),
                         )
                     } else {
                         Box(
@@ -335,7 +328,7 @@ fun GradesScreen(
                         onUpdateSearch = viewModel::updateSearchQuery,
                         canExport = canExport,
                         onExport = onExport,
-                        contentPadding = contentPadding,
+                        contentPadding = PaddingValues(0.dp),
                     )
                 }
 
