@@ -163,6 +163,8 @@ class TimetableViewModel(
     private val authStore: AuthStore,
 ) : ViewModel() {
     private var persistedSemester = authStore.hocKy
+    private val _currentSemester = MutableStateFlow(persistedSemester)
+    val currentSemester: StateFlow<Int> = _currentSemester.asStateFlow()
     private var semesterWindows = emptyList<SemesterWindow>()
     private var liveCachedTerms = emptyList<Int>()
     private var syncTerms = emptyList<Int>()
@@ -206,6 +208,7 @@ class TimetableViewModel(
             persistedSemester = current
             authStore.hocKy = current
         }
+        _currentSemester.value = current
         // Keep the saved selection if there was no usable metadata/cache.
         if (syncTerms.isNotEmpty() || selectionRestored) {
             val selection = _selectedSemesters.value.intersect(syncTerms.toSet())

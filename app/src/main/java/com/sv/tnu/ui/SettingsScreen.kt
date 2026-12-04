@@ -119,6 +119,7 @@ fun SettingsScreen(
     val lastSyncTime by timetableViewModel.lastSyncTime.collectAsState()
     val avatarPath by repository.avatarPath.collectAsState()
     val selectedSemesters by timetableViewModel.selectedSemesters.collectAsState()
+    val currentSemester by timetableViewModel.currentSemester.collectAsState()
     val examCount by timetableViewModel.examCount.collectAsState()
     val showExamsOnHome by timetableViewModel.showExamsOnHome.collectAsState()
     val isDarkMode by authStore.isDarkModeFlow.collectAsState()
@@ -402,7 +403,7 @@ fun SettingsScreen(
                             StatItem(
                                 modifier = Modifier.weight(1f),
                                 label = "Học kỳ",
-                                value = if (selectedSemesters.isEmpty()) "Tất cả" else selectedSemesters.sorted().joinToString(" // "),
+                                value = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
                             )
                         }
                     }
