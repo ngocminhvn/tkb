@@ -2,6 +2,9 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppHeaderRow
+import com.sv.tnu.ui.components.AppHeaderIconButton
+
 import com.sv.tnu.ui.components.AppDialogSecondaryButton
 import com.sv.tnu.ui.components.AppDialogPrimaryButton
 import com.sv.tnu.ui.components.AppDialog
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -501,15 +502,8 @@ fun QuizScreen(
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                QuizCircleBackButton(isDark = isDark, enabled = !busy && !answerPending) {
+            AppHeaderRow {
+                AppHeaderIconButton(isDark = isDark, icon = Icons.AutoMirrored.Filled.ArrowBack, description = "Quay lại", enabled = !busy && !answerPending) {
                     if (page == QuizPage.LIBRARY) onBack() else returnToLibrary()
                 }
                 Spacer(modifier = Modifier.width(14.dp))
@@ -1258,43 +1252,6 @@ private fun QuizPracticeTimer(startedAt: Long, deadline: Long, finishedAt: Long?
     )
 }
 
-@Composable
-private fun QuizCircleBackButton(
-    isDark: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .shadow(
-                elevation = 3.dp,
-                shape = CircleShape,
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-            )
-            .background(
-                if (isDark) Color.White.copy(alpha = 0.12f)
-                else Color.White.copy(alpha = 0.65f),
-                CircleShape,
-            )
-            .border(
-                1.dp,
-                if (isDark) Color.White.copy(alpha = 0.20f)
-                else Color.White.copy(alpha = 0.85f),
-                CircleShape,
-            )
-            .clip(CircleShape)
-            .expressiveClickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Quay lại",
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
 
 @Composable
 private fun QuizCheckboxItem(

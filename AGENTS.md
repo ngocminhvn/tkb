@@ -25,6 +25,8 @@ Tài liệu này áp dụng cho **toàn bộ repository `ngocminhvn/tkb`**. Trư
 
 ### Quy tắc thiết kế giao diện TKB SV (bắt buộc)
 
+- Dùng `ui/components/AppHeader.kt` cho khung top bar, nút tròn quay lại/làm mới, viền avatar và card tổng quan dùng gradient; không sao chép lại các style này trong từng màn hình.
+
 - Ưu tiên mật độ thông tin hợp lý, dễ đọc và trải nghiệm sử dụng thực tế; không thu nhỏ chữ hoặc vùng chạm quá mức chỉ để tiết kiệm diện tích.
 - Không tự thêm icon trang trí, badge, mô tả, card hoặc lớp bao quanh không cần thiết.
 - Không lạm dụng gradient, shadow và Liquid Glass; chỉ dùng hiệu ứng có mục đích, giữ bản sắc hiện tại.

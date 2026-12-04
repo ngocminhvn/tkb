@@ -2,6 +2,10 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppHeaderRow
+import com.sv.tnu.ui.components.AppHeaderIconButton
+import com.sv.tnu.ui.components.AppSummaryCard
+
 import com.sv.tnu.ui.components.AppLoadingDialog
 import com.sv.tnu.ui.components.AppDialogPrimaryButton
 import com.sv.tnu.ui.components.AppDialog
@@ -33,12 +37,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -80,9 +82,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -194,45 +193,14 @@ fun GradesScreen(
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            AppHeaderRow {
                 // Nút quay lại kiểu Liquid Glass
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .expressiveClickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Quay lại",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                AppHeaderIconButton(
+                    isDark = isDark,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    description = "Quay lại",
+                    onClick = onBack,
+                )
 
                 Spacer(modifier = Modifier.width(14.dp))
 
@@ -245,38 +213,14 @@ fun GradesScreen(
                 )
 
                 // Nút refresh xoay vòng
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .expressiveClickable(enabled = !isRefreshing) { viewModel.refresh() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Làm mới",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .then(if (isRefreshing) Modifier.rotate(spinAngle) else Modifier),
-                    )
-                }
+                AppHeaderIconButton(
+                    isDark = isDark,
+                    icon = Icons.Default.Refresh,
+                    description = "Làm mới",
+                    enabled = !isRefreshing,
+                    rotation = if (isRefreshing) spinAngle else null,
+                    onClick = { viewModel.refresh() },
+                )
             }
         },
         containerColor = Color.Transparent,
@@ -877,66 +821,31 @@ private fun OverviewGpaCard(
     val gpa10 = overview.dtbTichLuy10.ifBlank { "--" }
     val tc = overview.soTinChiTichLuy.ifBlank { "--" }
 
-    val gradientBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                listOf(
-                    Color(0xFF1B293D),
-                    Color(0xFF111927),
-                ),
-            )
-        } else {
-            Brush.linearGradient(
-                listOf(
-                    Color(0xFFF0FDF4),
-                    Color(0xFFE0F2FE),
-                ),
-            )
-        }
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface,containerColor = Color.Transparent),
-        elevation = AppCardDefaults.elevation(darkDp = 4.dp, lightDp = 2.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .background(gradientBrush)
-                .border(
-                    1.dp,
-                    if (isDark) Color(0xFFA9C9ED).copy(alpha = 0.28f) else Color(0xFF60A5FA).copy(alpha = 0.25f),
-                    RoundedCornerShape(22.dp),
+    AppSummaryCard(isDark = isDark, padding = 20.dp) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                MetricColumn(
+                    label = "GPA Hệ 4",
+                    value = gpa4,
+                    highlight = true,
+                    isDark = isDark,
                 )
-                .padding(20.dp),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    MetricColumn(
-                        label = "GPA Hệ 4",
-                        value = gpa4,
-                        highlight = true,
-                        isDark = isDark,
-                    )
-                    MetricColumn(
-                        label = "GPA Hệ 10",
-                        value = gpa10,
-                        highlight = false,
-                        isDark = isDark,
-                    )
-                    MetricColumn(
-                        label = "Tín chỉ tích lũy",
-                        value = tc,
-                        unit = "TC",
-                        highlight = false,
-                        isDark = isDark,
-                    )
-                }
+                MetricColumn(
+                    label = "GPA Hệ 10",
+                    value = gpa10,
+                    highlight = false,
+                    isDark = isDark,
+                )
+                MetricColumn(
+                    label = "Tín chỉ tích lũy",
+                    value = tc,
+                    unit = "TC",
+                    highlight = false,
+                    isDark = isDark,
+                )
             }
         }
     }

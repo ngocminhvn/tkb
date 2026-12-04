@@ -2,6 +2,11 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppHeaderRow
+import com.sv.tnu.ui.components.AppHeaderIconButton
+import com.sv.tnu.ui.components.AppHeaderCircle
+import com.sv.tnu.ui.components.AppSummaryCard
+
 import com.sv.tnu.ui.components.AppDialogDefaults
 import com.sv.tnu.ui.components.AppDialogTitle
 import com.sv.tnu.ui.components.AppDialogSecondaryButton
@@ -34,7 +39,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -83,8 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -186,24 +188,6 @@ fun SettingsScreen(
 
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
 
-    val gradientBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                listOf(
-                    Color(0xFF1B293D),
-                    Color(0xFF111927),
-                ),
-            )
-        } else {
-            Brush.linearGradient(
-                listOf(
-                    Color(0xFFF0FDF4),
-                    Color(0xFFE0F2FE),
-                ),
-            )
-        }
-    }
-
     // Compose Expressive time picker, retaining local preferences and alarm schedule.
     val editingTomorrow = editingReminderTomorrow
     if (editingTomorrow != null) {
@@ -257,44 +241,13 @@ fun SettingsScreen(
 
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .expressiveClickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Quay lại",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            AppHeaderRow {
+                AppHeaderIconButton(
+                    isDark = isDark,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    description = "Quay lại",
+                    onClick = onBack,
+                )
                 Spacer(modifier = Modifier.width(14.dp))
                 Text(
                     text = "Cài đặt",
@@ -315,97 +268,59 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             // Student summary card with gradient matching OverviewGpaCard
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface,containerColor = Color.Transparent),
-                elevation = AppCardDefaults.elevation(darkDp = 4.dp, lightDp = 2.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(gradientBrush)
-                        .border(
-                            1.dp,
-                            if (isDark) Color(0xFFA9C9ED).copy(alpha = 0.28f) else Color(0xFF60A5FA).copy(alpha = 0.25f),
-                            RoundedCornerShape(22.dp),
-                        )
-                        .padding(18.dp),
+            AppSummaryCard(isDark = isDark, padding = 18.dp) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppHeaderCircle(isDark = isDark, size = 50.dp) {
+                            UserAvatar(
+                                avatarPath = avatarPath,
+                                defaultIcon = Icons.Default.School,
+                                modifier = Modifier.fillMaxSize(),
+                                iconSize = 28.dp,
+                                contentDescription = "Ảnh đại diện sinh viên",
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Mã SV: ${authStore.username ?: "—"}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Cổng thông tin đào tạo sinh viên",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Stats in glass row
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .shadow(
-                                        elevation = 3.dp,
-                                        shape = CircleShape,
-                                        spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                                    )
-                                    .background(
-                                        if (isDark) Color.White.copy(alpha = 0.12f)
-                                        else Color.White.copy(alpha = 0.65f),
-                                        CircleShape,
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isDark) Color.White.copy(alpha = 0.20f)
-                                        else Color.White.copy(alpha = 0.85f),
-                                        CircleShape,
-                                    )
-                                    .clip(CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                UserAvatar(
-                                    avatarPath = avatarPath,
-                                    defaultIcon = Icons.Default.School,
-                                    modifier = Modifier.fillMaxSize(),
-                                    iconSize = 28.dp,
-                                    contentDescription = "Ảnh đại diện sinh viên",
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = "Mã SV: ${authStore.username ?: "—"}",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Cổng thông tin đào tạo sinh viên",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Stats in glass row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            StatItem(
-                                modifier = Modifier.weight(1f),
-                                label = "Sinh viên",
-                                value = if (authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT)
-                                    "TNUT" else "—",
-                            )
-                            StatItem(
-                                modifier = Modifier.weight(1f),
-                                label = "Lịch thi",
-                                value = "${examCount.scheduled} buổi",
-                            )
-                            StatItem(
-                                modifier = Modifier.weight(1f),
-                                label = "Học kỳ",
-                                value = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
-                            )
-                        }
+                        StatItem(
+                            modifier = Modifier.weight(1f),
+                            label = "Sinh viên",
+                            value = if (authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT)
+                                "TNUT" else "—",
+                        )
+                        StatItem(
+                            modifier = Modifier.weight(1f),
+                            label = "Lịch thi",
+                            value = "${examCount.scheduled} buổi",
+                        )
+                        StatItem(
+                            modifier = Modifier.weight(1f),
+                            label = "Học kỳ",
+                            value = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
+                        )
                     }
                 }
             }

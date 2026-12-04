@@ -2,6 +2,10 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppHeaderRow
+import com.sv.tnu.ui.components.AppHeaderIconButton
+import com.sv.tnu.ui.components.AppHeaderCircle
+
 import com.sv.tnu.ui.components.AppDialogDefaults
 import com.sv.tnu.ui.components.AppDialogSecondaryButton
 import com.sv.tnu.ui.components.AppDialogPrimaryButton
@@ -45,12 +49,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
@@ -90,8 +92,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
@@ -994,37 +994,8 @@ fun TimetableScreen(
         topBar = {
             // Student header follows the portal's avatar/name/ID layout.
             // Use the app's blue primary instead of introducing teal accents.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Transparent)
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+            AppHeaderRow(modifier = Modifier.background(Color.Transparent)) {
+                AppHeaderCircle(isDark = isDark, size = 42.dp) {
                     UserAvatar(
                         avatarPath = avatarPath,
                         defaultIcon = Icons.Default.Person,
@@ -1063,38 +1034,14 @@ fun TimetableScreen(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .expressiveClickable(enabled = !refreshing) { viewModel.refresh() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Đồng bộ thời khóa biểu",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .then(if (refreshing) Modifier.rotate(spinAngle) else Modifier),
-                    )
-                }
+                AppHeaderIconButton(
+                    isDark = isDark,
+                    icon = Icons.Default.Refresh,
+                    description = "Đồng bộ thời khóa biểu",
+                    enabled = !refreshing,
+                    rotation = if (refreshing) spinAngle else null,
+                    onClick = { viewModel.refresh() },
+                )
             }
         },
         containerColor = Color.Transparent,

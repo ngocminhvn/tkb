@@ -1,5 +1,8 @@
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.components.AppHeaderRow
+import com.sv.tnu.ui.components.AppHeaderIconButton
+
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import androidx.activity.compose.BackHandler
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,8 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -391,44 +391,13 @@ private fun MoreScreen(
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x18000000),
-                        )
-                        .background(
-                            if (isDark) Color.White.copy(alpha = 0.12f)
-                            else Color.White.copy(alpha = 0.65f),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.85f),
-                            CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .expressiveClickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Quay lại",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            AppHeaderRow {
+                AppHeaderIconButton(
+                    isDark = isDark,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    description = "Quay lại",
+                    onClick = onBack,
+                )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
