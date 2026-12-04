@@ -417,7 +417,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CompactSettingRow(
                     icon = Icons.Default.DateRange,
                     title = "Hiện lịch thi",
