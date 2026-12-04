@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,6 +118,8 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val isTnutStudent = authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT &&
+        !authStore.username.isNullOrBlank()
     val refreshing by timetableViewModel.refreshing.collectAsState()
     val lastSyncTime by timetableViewModel.lastSyncTime.collectAsState()
     val avatarPath by repository.avatarPath.collectAsState()
@@ -280,7 +283,7 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(14.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Mã SV: ${authStore.username ?: "—"}",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -288,7 +291,11 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Cổng thông tin đào tạo sinh viên",
+                                text = if (isTnutStudent) "Trường Đại học Kỹ thuật Công nghiệp"
+                                    else "Cổng thông tin đào tạo sinh viên",
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                             )
@@ -305,7 +312,7 @@ fun SettingsScreen(
                         StatItem(
                             modifier = Modifier.weight(1f),
                             label = "Sinh viên",
-                            value = if (authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT)
+                            value = if (isTnutStudent)
                                 "TNUT" else "—",
                         )
                         StatItem(
