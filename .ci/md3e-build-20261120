@@ -38,3 +38,4 @@ Dev build requested: independent schedule sync and retries, committed change not
 Dev build requested: restore loading-overlay baseline and retain grade CSV export beside search, 2026-12-01.
 
 Build Dev with compact settings and new version naming.
+Dev build requested: restore compact shared student header sizing (8874072), 2026-12-04.
