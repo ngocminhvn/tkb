@@ -122,13 +122,13 @@ internal fun StudentHeader(
         )
     }
 
-    AppHeaderRow(height = 72.dp) {
-        AppHeaderCircle(isDark = isDark, size = 56.dp) {
+    AppHeaderRow(height = 64.dp) {
+        AppHeaderCircle(isDark = isDark, size = 42.dp) {
             UserAvatar(
                 avatarPath = avatarPath,
                 defaultIcon = Icons.Default.Person,
-                modifier = Modifier.size(56.dp),
-                iconSize = 28.dp,
+                modifier = Modifier.size(42.dp),
+                iconSize = 22.dp,
                 contentDescription = "Ảnh đại diện sinh viên",
             )
         }
@@ -139,7 +139,7 @@ internal fun StudentHeader(
         ) {
             Text(
                 text = viewModel.studentId.ifBlank { "Chưa có MSSV" }.uppercase(java.util.Locale.ROOT),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Normal),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -153,14 +153,14 @@ internal fun StudentHeader(
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
         AppHeaderCircle(
             isDark = isDark,
-            size = 56.dp,
+            size = 40.dp,
             enabled = !refreshing,
             onClick = onRefresh,
         ) {
@@ -168,7 +168,7 @@ internal fun StudentHeader(
                 imageVector = Icons.Default.Refresh,
                 contentDescription = "Đồng bộ",
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(30.dp).rotate(if (refreshing) refreshAngle else 0f),
+                modifier = Modifier.size(20.dp).rotate(if (refreshing) refreshAngle else 0f),
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
