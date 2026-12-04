@@ -1063,12 +1063,7 @@ private fun SemesterStatistics(semester: GradeSemester) {
         "Phân loại học tập HK" to semester.xepLoaiHocTap,
         "ĐRL tích lũy" to semester.diemRlTichLuy,
     )
-    val cumulative = listOf(
-        "Hệ 4" to semester.dtbTichLuy4,
-        "Hệ 10" to semester.dtbTichLuy10,
-        "Tín chỉ" to credits(semester.soTinChiTichLuy),
-    )
-    if ((summary + detail + cumulative).none { available(it.second) }) return
+    if ((summary + detail).none { available(it.second) }) return
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 10.dp),
         color = colors.outlineVariant.copy(alpha = 0.5f),
@@ -1085,20 +1080,6 @@ private fun SemesterStatistics(semester: GradeSemester) {
     AnimatedVisibility(visible = expanded) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HorizontalDivider(modifier = Modifier.padding(top = 10.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
-            Text(
-                text = "Tích lũy đến hết học kỳ này",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                cumulative.forEach { (label, value) ->
-                    Column {
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface)
-                    }
-                }
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
             detail.forEachIndexed { index, (label, value) ->
                 if (index < 2 || available(value)) {
                     Row(
