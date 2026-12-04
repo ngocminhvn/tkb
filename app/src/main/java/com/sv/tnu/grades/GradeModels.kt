@@ -4,6 +4,7 @@ data class GradeComponent(
     val kyHieu: String,
     val tenThanhPhan: String,
     val diem: String,
+    val trongSo: String = "",
 )
 
 data class GradeCourse(

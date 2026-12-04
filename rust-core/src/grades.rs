@@ -121,6 +121,7 @@ pub fn parse_and_pack_grades(
         ky_hieu: String,
         ten_thanh_phan: String,
         diem: String,
+        trong_so: String,
     }
 
     struct ProcessedCourse {
@@ -202,6 +203,9 @@ pub fn parse_and_pack_grades(
                     ky_hieu,
                     ten_thanh_phan: ten_tp,
                     diem: diem_tp,
+                    trong_so: ["trong_so", "ty_le", "trong_so_thanh_phan"].iter()
+                        .map(|key| val_to_str(comp.get(*key)).into_owned())
+                        .find(|value| !value.is_empty()).unwrap_or_default(),
                 });
             }
 
@@ -261,7 +265,7 @@ pub fn parse_and_pack_grades(
     };
 
     // Pack TKB1G
-    let mut out = binary_header(b'G');
+    let mut out = binary_header(b'H');
     binary_str(&mut out, student_id)?;
     binary_str(&mut out, student_name)?;
     binary_i64(&mut out, updated_at);
@@ -309,6 +313,7 @@ pub fn parse_and_pack_grades(
                 binary_str(&mut out, &comp.ky_hieu)?;
                 binary_str(&mut out, &comp.ten_thanh_phan)?;
                 binary_str(&mut out, &comp.diem)?;
+                binary_str(&mut out, &comp.trong_so)?;
             }
         }
     }
@@ -324,7 +329,7 @@ pub fn parse_and_pack_grades(
 }
 
 pub fn save_cached_grades(file_path: &str, wire_bytes: &[u8]) -> Result<(), String> {
-    if wire_bytes.len() < 5 || &wire_bytes[0..5] != b"TKB1G" {
+    if wire_bytes.len() < 5 || &wire_bytes[0..5] != b"TKB1H" {
         return Err("Invalid TKB1G payload".to_string());
     }
     let temp_path = format!("{file_path}.tmp");
@@ -335,7 +340,7 @@ pub fn save_cached_grades(file_path: &str, wire_bytes: &[u8]) -> Result<(), Stri
 
 pub fn load_cached_grades(file_path: &str) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(file_path).map_err(|e| e.to_string())?;
-    if bytes.len() >= 5 && &bytes[0..5] == b"TKB1G" {
+    if bytes.len() >= 5 && (&bytes[0..5] == b"TKB1G" || &bytes[0..5] == b"TKB1H") {
         return Ok(bytes);
     }
     let json_val: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;

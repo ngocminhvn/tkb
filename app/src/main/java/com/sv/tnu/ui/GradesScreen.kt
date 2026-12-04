@@ -1176,51 +1176,71 @@ private fun CourseDetailsDialog(course: GradeCourse, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(course.tenMon) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.foundation.text.BasicText(
+                    text = course.tenMon,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                        minFontSize = 14.sp, maxFontSize = 20.sp, stepSize = 1.sp,
+                    ),
+                    maxLines = 3,
+                )
                 Text(
-                    listOf(course.maMon, course.nhomTo.takeIf { it.isNotBlank() }?.let { "Nhóm $it" }.orEmpty(),
-                        course.soTinChi.takeIf { it.isNotBlank() }?.let { "$it TC" }.orEmpty())
-                        .filter { it.isNotBlank() }.joinToString(" • "),
+                    listOf(course.maMon.ifBlank { "—" }, course.nhomTo.ifBlank { "—" },
+                        "${course.soTinChi.ifBlank { "—" }} tín chỉ").joinToString(" - "),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                HorizontalDivider()
-                if (course.thanhPhan.isNotEmpty()) {
-                    Text("Điểm thành phần", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    course.thanhPhan.forEach { component ->
-                        CourseDetailLine(component.tenThanhPhan.ifBlank { component.kyHieu }, component.diem)
-                    }
-                    HorizontalDivider()
-                }
-                if (course.diemGiuaKy.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("giữa kỳ", ignoreCase = true) }) {
-                    CourseDetailLine("Giữa kỳ", course.diemGiuaKy)
-                }
-                CourseDetailLine("Điểm thi", course.diemThi)
-                CourseDetailLine("Tổng kết hệ 10", course.diemTk10)
-                CourseDetailLine("Tổng kết hệ 4", course.diemTk4)
-                CourseDetailLine("Điểm chữ", course.diemChu)
-                CourseDetailLine("Kết quả", course.ketQua)
             }
         },
-        confirmButton = {
-            AppDialogPrimaryButton(onClick = onDismiss) { Text("Đóng") }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider()
+                ComponentTableRow("Thành phần", "Trọng số", "Điểm", header = true)
+                HorizontalDivider()
+                course.thanhPhan.forEach { component ->
+                    ComponentTableRow(component.tenThanhPhan.ifBlank { component.kyHieu },
+                        component.trongSo, component.diem)
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                }
+                if (course.thanhPhan.isEmpty()) {
+                    Text("Chưa có điểm thành phần", style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
+                if (course.diemGiuaKy.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("giữa kỳ", ignoreCase = true) }) {
+                    ComponentTableRow("Giữa kỳ", "", course.diemGiuaKy)
+                }
+                if (course.diemThi.isNotBlank() && course.thanhPhan.none { it.tenThanhPhan.contains("thi", ignoreCase = true) }) {
+                    ComponentTableRow("Điểm thi", "", course.diemThi)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kết quả", color = colors.onSurfaceVariant)
+                    Text(course.ketQua.ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
+                }
+            }
         },
     )
 }
 
 @Composable
-private fun CourseDetailLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value.ifBlank { "—" }, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface)
+private fun ComponentTableRow(name: String, weight: String, score: String, header: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, modifier = Modifier.weight(2f), style = style,
+            color = if (header) colors.onSurfaceVariant else colors.onSurface)
+        Text(if (header) weight else weight.ifBlank { "—" }.let { if (it == "—" || it.endsWith("%")) it else "$it%" },
+            modifier = Modifier.weight(1.2f), textAlign = TextAlign.Center, style = style,
+            color = colors.onSurfaceVariant)
+        Text(score.ifBlank { "—" }, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+            style = style, fontWeight = FontWeight.SemiBold,
+            color = if (header) colors.onSurfaceVariant else colors.primary)
     }
 }
 

@@ -92,7 +92,8 @@ object RustGradeCore {
     }
 
     fun decodeGrades(bytes: ByteArray): GradeTranscript {
-        val reader = Reader(bytes, 'G'.code.toByte())
+        val hasWeights = bytes.getOrNull(4) == 'H'.code.toByte()
+        val reader = Reader(bytes, if (hasWeights) 'H'.code.toByte() else 'G'.code.toByte())
         val studentId = reader.string()
         val studentName = reader.string()
         val updatedAt = reader.long()
@@ -141,6 +142,7 @@ object RustGradeCore {
                             kyHieu = reader.string(),
                             tenThanhPhan = reader.string(),
                             diem = reader.string(),
+                            trongSo = if (hasWeights) reader.string() else "",
                         )
                     )
                 }
