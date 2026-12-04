@@ -145,7 +145,7 @@ gradle assembleRelease
 
 ### CI/phát hành
 
-- [`build.yml`](.github/workflows/build.yml): chạy tay (bỏ chọn Release = Dev, chọn Release = Release) hoặc marker CI đã cấu hình. Hai kênh đều build R8, Rust 4 ABI và dùng cùng chữ ký/app ID; versionCode vẫn tăng theo run number. Tên phiên bản `1.0.0.<run>dev` hoặc `1.0.0.<run>R`.
+- [`build.yml`](.github/workflows/build.yml): chạy tay (bỏ chọn Release = Dev, chọn Release = Release) hoặc marker CI đã cấu hình. Hai kênh đều build R8, Rust 4 ABI và dùng cùng chữ ký/app ID; versionCode vẫn tăng theo run number. Tên phiên bản `1.0.<run>dev` hoặc `1.0.<run>R`.
 - GitHub Pages giữ bản mới nhất của mỗi kênh. Release dùng đường dẫn `TKB-SV.apk` và `update.json` cũ để các bản đang cài tiếp tục cập nhật; Dev dùng `dev/TKB-SV.apk` và `dev/update.json`. Mỗi lần build chỉ thay kênh được chọn, giữ kênh kia.
 - Trong app: tự kiểm tra ngầm **Release** tối đa một lần mỗi 24 giờ khi vào hoặc quay lại màn hình chính, cả khi lần kiểm tra trước lỗi; bấm thông tin phiên bản để kiểm tra Release, giữ lâu để kiểm tra Dev. Không hạ versionCode hoặc tự chuyển sang Dev.
 - Push README hoặc source thông thường không tự build. Không coi build thành công khi chưa kiểm tra Actions.

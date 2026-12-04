@@ -21,9 +21,9 @@ android {
         }
         minSdk = 24
         targetSdk = 35
-        // CI overwrites both with sed (versionCode = 100000 + run number, versionName = 1.0.0.<run number>R/dev)
+        // CI overwrites both with sed (versionCode = 100000 + run number, versionName = 1.0.<run number>R/dev)
         versionCode = 100000
-        versionName = "1.0.0"
+        versionName = "1.0"
     }
 
     buildTypes {

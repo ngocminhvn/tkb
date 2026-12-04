@@ -98,7 +98,7 @@ jobs:
           sed -i "s/versionCode = [0-9]*/versionCode = $((100000 + GITHUB_RUN_NUMBER))/" app/build.gradle.kts
           suffix=dev
           [[ "$TKB_CHANNEL" != release ]] || suffix=R
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.0.${GITHUB_RUN_NUMBER}${suffix}\"/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.${GITHUB_RUN_NUMBER}${suffix}\"/" app/build.gradle.kts
           grep -E "versionCode|versionName" app/build.gradle.kts
 
       - name: Decode keystore

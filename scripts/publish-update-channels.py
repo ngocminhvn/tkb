@@ -84,7 +84,7 @@ def main():
     if channel not in CHANNELS:
         raise ValueError("Unknown channel")
     run = int(os.environ["GITHUB_RUN_NUMBER"])
-    version = f"1.0.0.{run}" + ("R" if channel == "release" else "dev")
+    version = f"1.0.{run}" + ("R" if channel == "release" else "dev")
     apk = Path("app/build/outputs/apk/release/app-release.apk")
     expected_cert = certificate(apk)
     pages = Path("pages")

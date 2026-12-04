@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sv.tnu.ui.expressive.expressiveClickable
 import com.sv.tnu.ui.expressive.expressiveCombinedClickable
 import com.sv.tnu.update.UpdateChannel
@@ -414,7 +415,6 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
             )
 
-            // Switch Hiện lịch thi học kỳ trên TKB trang chủ
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppCardDefaults.shape,
@@ -422,127 +422,40 @@ fun SettingsScreen(
                 elevation = AppCardDefaults.elevation(),
                 border = AppCardDefaults.border(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .expressiveClickable {
-                            showExamDialog = true
-                            timetableViewModel.fetchExamsOnly()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                CompactSettingRow(
+                    icon = Icons.Default.DateRange,
+                    title = "Hiện lịch thi",
+                    value = if (examCount.scheduled > 0) "${examCount.scheduled} buổi" else "",
+                    onClick = {
+                        showExamDialog = true
+                        timetableViewModel.fetchExamsOnly()
+                    },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DateRange,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hiện lịch thi học kỳ",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (!showExamsOnHome) "Đang tắt trên trang chủ"
-                            else if (examCount.total == 0) "Chưa có lịch thi trong SQL"
-                            else "${examCount.scheduled} buổi thi • Hiện cùng TKB",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = showExamsOnHome,
-                        onCheckedChange = { timetableViewModel.setShowExamsOnHome(it) },
-                    )
+                    Switch(checked = showExamsOnHome, onCheckedChange = { timetableViewModel.setShowExamsOnHome(it) })
                 }
-            }
-
-            // Two independent opt-in reminders based on local Room data.
-            ReminderSettingCard(
-                title = "Thông báo lịch hôm nay",
-                enabled = remindToday,
-                minuteOfDay = todayMinutes,
-                icon = Icons.Default.NotificationsActive,
-                onToggle = { toggleReminder(false, it) },
-                onPickTime = { pickReminderTime(false) },
-            )
-            ReminderSettingCard(
-                title = "Thông báo lịch ngày mai",
-                enabled = remindTomorrow,
-                minuteOfDay = tomorrowMinutes,
-                icon = Icons.Default.NotificationsNone,
-                onToggle = { toggleReminder(true, it) },
-                onPickTime = { pickReminderTime(true) },
-            )
-            if (notificationPermissionDenied) {
-                Text(
-                    text = "Chưa được cấp quyền thông báo. Hãy cho phép thông báo trong cài đặt Android để bật nhắc lịch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            // Timetable rows now load continuously on scroll; there is no
-            // configurable before/after week window.
-
-            // Chế độ giao diện (Sáng / Tối) - Công tắc 2 option
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = AppCardDefaults.shape,
-                colors = AppCardDefaults.colors(),
-                elevation = AppCardDefaults.elevation(),
-                border = AppCardDefaults.border(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                CompactSettingDivider()
+                CompactSettingRow(
+                    icon = Icons.Default.NotificationsActive,
+                    title = "Nhắc lịch hôm nay",
+                    value = "%02d:%02d".format(Locale.US, todayMinutes / 60, todayMinutes % 60),
+                    onClick = { pickReminderTime(false) },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Giao diện",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isDarkMode) "Chế độ tối" else "Chế độ sáng (mặc định)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        )
-                    }
-
-                    // Compact single-select connected button group (MD3E 1.5.0).
+                    Switch(checked = remindToday, onCheckedChange = { toggleReminder(false, it) })
+                }
+                CompactSettingDivider()
+                CompactSettingRow(
+                    icon = Icons.Default.NotificationsNone,
+                    title = "Nhắc lịch ngày mai",
+                    value = "%02d:%02d".format(Locale.US, tomorrowMinutes / 60, tomorrowMinutes % 60),
+                    onClick = { pickReminderTime(true) },
+                ) {
+                    Switch(checked = remindTomorrow, onCheckedChange = { toggleReminder(true, it) })
+                }
+                CompactSettingDivider()
+                CompactSettingRow(
+                    icon = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                    title = "Giao diện",
+                ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                         verticalAlignment = Alignment.CenterVertically,
@@ -551,57 +464,55 @@ fun SettingsScreen(
                             checked = !isDarkMode,
                             onCheckedChange = { if (it) authStore.isDarkMode = false },
                             shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                            modifier = Modifier.height(40.dp),
+                            modifier = Modifier.height(36.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
-                            Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
                             Text("Sáng", style = MaterialTheme.typography.labelSmall)
                         }
                         ToggleButton(
                             checked = isDarkMode,
                             onCheckedChange = { if (it) authStore.isDarkMode = true },
                             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            modifier = Modifier.height(40.dp),
+                            modifier = Modifier.height(36.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
-                            Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
                             Text("Tối", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-            }
-
-            ActionCard(
-                icon = Icons.Default.Sync,
-                title = "Đồng bộ lại thời khóa biểu",
-                subtitle = if (refreshing) "Đang tải dữ liệu mới từ portal..." else "Lần cuối: ${formatLastSync(lastSyncTime)}",
-                trailing = {
+                CompactSettingDivider()
+                CompactSettingRow(
+                    icon = Icons.Default.Sync,
+                    title = "Đồng bộ TKB",
+                    value = if (refreshing) "Đang tải…" else formatLastSync(lastSyncTime),
+                    onClick = { if (!refreshing) timetableViewModel.refresh() },
+                ) {
                     if (refreshing) {
                         LoadingIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Sync",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                        Icon(Icons.Default.Refresh, contentDescription = "Đồng bộ", tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp))
                     }
-                },
-                onClick = {
-                    if (!refreshing) {
-                        timetableViewModel.refresh()
-                    }
-                },
-            )
-
-            ActionCard(
-                icon = Icons.Default.Info,
-                title = "Thông tin ứng dụng",
-                subtitle = "TKB SV • Phiên bản ${appUpdateViewModel.currentVersionName}",
-                onClick = { appUpdateViewModel.checkForUpdate(manual = true) },
-                onLongClick = { appUpdateViewModel.checkForUpdate(manual = true, channel = UpdateChannel.DEV) },
-            )
+                }
+                CompactSettingDivider()
+                CompactSettingRow(
+                    icon = Icons.Default.Info,
+                    title = "Thông tin ứng dụng",
+                    value = appUpdateViewModel.currentVersionName,
+                    onClick = { appUpdateViewModel.checkForUpdate(manual = true) },
+                    onLongClick = { appUpdateViewModel.checkForUpdate(manual = true, channel = UpdateChannel.DEV) },
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, contentDescription = null,
+                        modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (notificationPermissionDenied) {
+                Text(
+                    text = "Chưa được cấp quyền thông báo. Hãy cho phép thông báo trong cài đặt Android để bật nhắc lịch.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -812,75 +723,55 @@ fun SettingsScreen(
 }
 
 private fun formatLastSync(timestamp: Long): String {
-    if (timestamp <= 0L) return "Chưa từng đồng bộ"
-    val sdf = SimpleDateFormat("HH:mm dd/MM/yyyy", Locale.getDefault())
+    if (timestamp <= 0L) return "Chưa đồng bộ"
+    val sdf = SimpleDateFormat("HH:mm dd/MM", Locale.getDefault())
     return sdf.format(Date(timestamp))
 }
 
 @Composable
-private fun ReminderSettingCard(
-    title: String,
-    enabled: Boolean,
-    minuteOfDay: Int,
+private fun CompactSettingDivider() {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = Modifier.padding(start = 42.dp, end = 12.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
+}
+
+@Composable
+private fun CompactSettingRow(
     icon: ImageVector,
-    onToggle: (Boolean) -> Unit,
-    onPickTime: () -> Unit,
+    title: String,
+    value: String = "",
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit,
 ) {
-    val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .expressiveClickable(onClick = onPickTime),
-        shape = AppCardDefaults.shape,
-        colors = AppCardDefaults.colors(),
-        elevation = AppCardDefaults.elevation(),
-        border = AppCardDefaults.border(),
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onClick == null) Modifier else if (onLongClick == null)
+                Modifier.expressiveClickable(onClick = onClick)
+                else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick))
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Giờ nhắc: %02d:%02d".format(
-                        Locale.US, minuteOfDay / 60, minuteOfDay % 60,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-            )
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp))
+        androidx.compose.foundation.text.BasicText(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 1.sp,
+            ),
+            maxLines = 1,
+        )
+        if (value.isNotBlank()) {
+            Text(value, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
+        trailing()
     }
 }
 
@@ -927,71 +818,3 @@ private fun StatItem(
     }
 }
 
-@Composable
-private fun ActionCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    trailing: @Composable (() -> Unit)? = null,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onLongClick == null) Modifier.expressiveClickable(onClick = onClick)
-                else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick)),
-        shape = AppCardDefaults.shape,
-        colors = AppCardDefaults.colors(),
-        elevation = AppCardDefaults.elevation(),
-        border = AppCardDefaults.border(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                )
-            }
-            if (trailing != null) {
-                trailing()
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                )
-            }
-        }
-    }
-}
