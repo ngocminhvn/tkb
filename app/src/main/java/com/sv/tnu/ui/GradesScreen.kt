@@ -693,12 +693,6 @@ private fun SemesterSelectCard(
                 ) {
                     Column {
                         Text(
-                            text = "Học kỳ xem điểm",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
                             text = displayText,
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
