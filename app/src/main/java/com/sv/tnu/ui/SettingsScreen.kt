@@ -20,6 +20,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -448,26 +450,35 @@ fun SettingsScreen(
                     title = "Giao diện",
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .padding(3.dp)
+                            .selectableGroup(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ToggleButton(
-                            checked = !isDarkMode,
-                            onCheckedChange = { if (it) authStore.isDarkMode = false },
-                            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                            modifier = Modifier.height(36.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Text("Sáng", style = MaterialTheme.typography.labelSmall)
-                        }
-                        ToggleButton(
-                            checked = isDarkMode,
-                            onCheckedChange = { if (it) authStore.isDarkMode = true },
-                            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            modifier = Modifier.height(36.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Text("Tối", style = MaterialTheme.typography.labelSmall)
+                        listOf(false, true).forEach { dark ->
+                            val selected = isDarkMode == dark
+                            val tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .then(Modifier.selectable(
+                                        selected = selected,
+                                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                                        onClick = { if (!selected) authStore.isDarkMode = dark },
+                                    ))
+                                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(if (dark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null, modifier = Modifier.size(14.dp), tint = tint)
+                                Text(if (dark) "Tối" else "Sáng",
+                                    style = MaterialTheme.typography.labelSmall, color = tint)
+                            }
                         }
                     }
                 }
