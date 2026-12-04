@@ -1155,9 +1155,6 @@ private fun GradeTableRow(course: GradeCourse? = null, onClick: () -> Unit = {})
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
             )
-            if (course != null) {
-                Text(course.maMon, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
         }
         val values = if (course == null) listOf("TC", "Thi", "Hệ 10", "Hệ 4", "Chữ")
             else listOf(course.soTinChi, course.diemThi, course.diemTk10, course.diemTk4, course.diemChu)
