@@ -238,7 +238,7 @@ fun WeekDatePicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (showMonth) "Thu gọn lịch tháng" else "Vuốt xuống để mở lịch tháng",
+                if (showMonth) "Thu gọn lịch tháng" else "Lịch tháng",
                 color = selectedDayColor,
                 style = MaterialTheme.typography.bodySmall,
             )

@@ -23,6 +23,17 @@ Tài liệu này áp dụng cho **toàn bộ repository `ngocminhvn/tkb`**. Trư
 - Các file và logic xử lý API mạng portal phải đặt theo trường duy nhất hiện đang được hỗ trợ là TNUT (`schools/tnut/`, `TnutApi.kt`, `TnutApiClient.kt`, `TnutRepository.kt`, `TnutSchoolProvider.kt`).
 - Khi hoàn tất và kiểm tra xong, commit rồi push thẳng lên `origin/main` để GitHub Actions build. Kiểm tra trạng thái workflow và báo lại.
 
+### Quy tắc thiết kế giao diện TKB SV (bắt buộc)
+
+- Ưu tiên mật độ thông tin hợp lý, dễ đọc và trải nghiệm sử dụng thực tế; không thu nhỏ chữ hoặc vùng chạm quá mức chỉ để tiết kiệm diện tích.
+- Không tự thêm icon trang trí, badge, mô tả, card hoặc lớp bao quanh không cần thiết.
+- Không lạm dụng gradient, shadow và Liquid Glass; chỉ dùng hiệu ứng có mục đích, giữ bản sắc hiện tại.
+- Không tự đổi theme, font hoặc màu chủ đạo khi người dùng không yêu cầu.
+- Tái sử dụng component hiện có (AppCardDefaults, AppDialog và các component chung) trước khi tạo component mới.
+- Dữ liệu nghiệp vụ hiển thị phải lấy từ API portal hoặc cache hợp lệ của API; không tự suy diễn, tự gán điểm, kết quả, học kỳ hay dữ liệu thiếu. Chỉ chuyển đổi định dạng hoặc ánh xạ đã được xác minh/duyệt.
+- Kiểm tra Dark/Light Mode, tên môn dài, dữ liệu trống và khả năng đọc khi tăng cỡ chữ. Giữ vùng chạm tối thiểu 48dp cho thao tác tương tác.
+- Không áp dụng máy móc phong cách thiết kế website vào Android; ưu tiên Material 3, các quy ước Android và tính nhất quán với giao diện TKB SV.
+
 ### Những điều bắt buộc giữ nguyên, trừ khi yêu cầu có nêu rõ và đã có phương án migrate/test
 
 - Android `applicationId = "com.tkb.sv"`; Kotlin namespace `com.sv.tnu`; chữ ký Release và khả năng cài đè.
@@ -57,7 +68,7 @@ Gốc Kotlin dưới `app/src/main/java/com/sv/tnu/`. Các đường dẫn bắt
 | `.../rust/RustPortalCore.kt` | JNI Android bridge nhận raw HTTP bytes; `PortalBinaryDecoder` đọc `TKB1` thành Entity | Retrofit, Compose |
 | `.../rust/RustScheduleCore.kt` | Wrapper JNI gọi trực tiếp `libtkb_core.so` cho ngày/tuần/tháng/giờ | Room transaction |
 | `.../ui/LoginScreen.kt` | Compose login, `LoginViewModel` và thông báo đăng nhập | OkHttp interceptor |
-| `.../ui/MainScreen.kt` | Khung điều hướng, animation chỉ một composition; GlassTabBar sở hữu lớp kính chọn tab (chỉ một animation trên mỗi thay đổi); các hàng Tiện ích/Cài đặt có minHeight 88dp để giữ nội dung khi tăng cỡ chữ; mở cài đặt và update | TNUT parsing |
+| `.../ui/MainScreen.kt` | Khung điều hướng, animation chỉ một composition; GlassTabBar sở hữu lớp kính chọn tab (chỉ một animation trên mỗi thay đổi);  mở cài đặt và update | TNUT parsing |
 | `.../ui/GradesScreen.kt` | Màn hình xem điểm, GPA tích lũy, điểm học kỳ, điểm thành phần và bộ lọc học kỳ | Gọi HTTP trực tiếp |
 | `.../grades/` | `GradeModels.kt`, `GradeRepository.kt`, `GradeViewModel.kt`: parse điểm portal và cache qua Rust/TKB1G; `rust-core/src/grades.rs` chuẩn hóa thứ tự kỳ và lấy snapshot tích lũy mới nhất, `RustGradeCore.kt` sửa overview của cache TKB1G cũ khi decode; không tự tính GPA/xếp loại | Hardcode giao diện |
 | `.../ui/TimetableScreen.kt` | `TimetableViewModel`, snapshot Rust theo học kỳ và dựng timeline nền, Compose list, state chọn ngày, scroll, gesture, thẻ buổi học và ghi chú | HTTP transport và schema DB |
@@ -203,6 +214,6 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 
 - Navigation gesture: `MainScreen.kt` nhận vuốt tab từ hai cạnh bằng pointer input mức thấp, lưu đúng vị trí DOWN và chỉ nhận khi kéo ngang vượt touch slop (không tranh cuộn dọc). Vùng cạnh rộng 80dp, ngưỡng chuyển tab 42dp; `systemGestureExclusion` chỉ áp dụng dải cao 180dp ở giữa mỗi cạnh để giữ Android Back ở phần trên/dưới. Chỉ chuyển một tab qua `selectNavigationTab()`; không thêm animation chuyển cảnh hoặc rung. `TimetableScreen.kt` giữ nguyên logic ngày/scroll; Quiz và Grades không bị bắt gesture cạnh.
 
-- Các hàng Tiện ích/Cài đặt giữ `heightIn(min = 72.dp)` để gọn, vẫn tự giãn khi chữ dài/scale lớn; không dùng `height(72.dp)` cứng.
+- Các hàng Tiện ích/Cài đặt dùng card riêng, bố cục một dòng và `heightIn(min = 56.dp)`; giữ thông tin bên phải và tránh cắt mất nội dung.
 
-- Expressive experimental UI: `SettingsScreen.kt` dùng Compose TimePickerDialog + connected ToggleButton group, `QuizScreen.kt` giữ thẻ Import đề gốc (đã gỡ SplitButton trùng chức năng). Điều hướng tab và chiều cao hàng Cài đặt không thay đổi.
+- Expressive experimental UI: `SettingsScreen.kt` dùng Compose TimePickerDialog + thanh chọn Sáng/Tối loại trừ nhau, `QuizScreen.kt` giữ thẻ Import đề gốc (đã gỡ SplitButton trùng chức năng). Điều hướng tab và chiều cao hàng Cài đặt không thay đổi.
