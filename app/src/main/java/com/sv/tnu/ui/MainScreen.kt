@@ -266,7 +266,7 @@ fun MainScreen(
                 key(firstLoginRenderEpoch) {
                     TimetableScreen(
                         viewModel = timetableViewModel,
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 }
             }
@@ -283,19 +283,19 @@ fun MainScreen(
                     GradesScreen(
                         viewModel = gradesVm,
                         onBack = { showGrades = false },
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 } else if (showQuiz) {
                     QuizScreen(
                         onBack = { showQuiz = false },
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 } else {
                     MoreScreen(
                         onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
                         onOpenGrades = { showGrades = true },
                         onOpenQuiz = { showQuiz = true },
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 88.dp),
                     )
                 }
             }
@@ -307,7 +307,7 @@ fun MainScreen(
                     appUpdateViewModel = appUpdateViewModel,
                     onLogout = onLogout,
                     onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp),
                 )
             }
             }
@@ -326,7 +326,7 @@ fun MainScreen(
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 24.dp, vertical = 12.dp)
                         .navigationBarsPadding(),
-                    height = 64.dp,
+                    height = 56.dp,
                 ) { index, isSelected ->
                     val tab = NavigationTab.entries[index]
                     val tint = if (isSelected) selectedColor else unselectedColor
@@ -340,13 +340,6 @@ fun MainScreen(
                             contentDescription = tab.title,
                             tint = tint,
                             modifier = Modifier.size(23.dp),
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = tab.title,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = tint,
                         )
                     }
                 }
