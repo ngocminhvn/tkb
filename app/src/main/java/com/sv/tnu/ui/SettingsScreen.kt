@@ -415,13 +415,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
             )
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = AppCardDefaults.shape,
-                colors = AppCardDefaults.colors(),
-                elevation = AppCardDefaults.elevation(),
-                border = AppCardDefaults.border(),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CompactSettingRow(
                     icon = Icons.Default.DateRange,
                     title = "Hiện lịch thi",
@@ -433,7 +427,6 @@ fun SettingsScreen(
                 ) {
                     Switch(checked = showExamsOnHome, onCheckedChange = { timetableViewModel.setShowExamsOnHome(it) })
                 }
-                CompactSettingDivider()
                 CompactSettingRow(
                     icon = Icons.Default.NotificationsActive,
                     title = "Nhắc lịch hôm nay",
@@ -442,7 +435,6 @@ fun SettingsScreen(
                 ) {
                     Switch(checked = remindToday, onCheckedChange = { toggleReminder(false, it) })
                 }
-                CompactSettingDivider()
                 CompactSettingRow(
                     icon = Icons.Default.NotificationsNone,
                     title = "Nhắc lịch ngày mai",
@@ -451,7 +443,6 @@ fun SettingsScreen(
                 ) {
                     Switch(checked = remindTomorrow, onCheckedChange = { toggleReminder(true, it) })
                 }
-                CompactSettingDivider()
                 CompactSettingRow(
                     icon = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
                     title = "Giao diện",
@@ -480,7 +471,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-                CompactSettingDivider()
                 CompactSettingRow(
                     icon = Icons.Default.Sync,
                     title = "Đồng bộ TKB",
@@ -494,7 +484,6 @@ fun SettingsScreen(
                             modifier = Modifier.size(20.dp))
                     }
                 }
-                CompactSettingDivider()
                 CompactSettingRow(
                     icon = Icons.Default.Info,
                     title = "Thông tin ứng dụng",
@@ -729,14 +718,6 @@ private fun formatLastSync(timestamp: Long): String {
 }
 
 @Composable
-private fun CompactSettingDivider() {
-    androidx.compose.material3.HorizontalDivider(
-        modifier = Modifier.padding(start = 42.dp, end = 12.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-    )
-}
-
-@Composable
 private fun CompactSettingRow(
     icon: ImageVector,
     title: String,
@@ -745,33 +726,41 @@ private fun CompactSettingRow(
     onLongClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .then(if (onClick == null) Modifier else if (onLongClick == null)
-                Modifier.expressiveClickable(onClick = onClick)
-                else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick))
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppCardDefaults.shape,
+        colors = AppCardDefaults.colors(),
+        elevation = AppCardDefaults.elevation(),
+        border = AppCardDefaults.border(),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp))
-        androidx.compose.foundation.text.BasicText(
-            text = title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium),
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-                minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 1.sp,
-            ),
-            maxLines = 1,
-        )
-        if (value.isNotBlank()) {
-            Text(value, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .then(if (onClick == null) Modifier else if (onLongClick == null)
+                    Modifier.expressiveClickable(onClick = onClick)
+                    else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick))
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp))
+            androidx.compose.foundation.text.BasicText(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                    minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 1.sp,
+                ),
+                maxLines = 1,
+            )
+            if (value.isNotBlank()) {
+                Text(value, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            }
+            trailing()
         }
-        trailing()
     }
 }
 
