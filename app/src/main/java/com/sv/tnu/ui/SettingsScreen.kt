@@ -5,7 +5,6 @@ package com.sv.tnu.ui
 import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
-import com.sv.tnu.ui.components.AppHeaderCircle
 import com.sv.tnu.ui.components.AppSummaryCard
 
 import com.sv.tnu.ui.components.AppDialogDefaults
@@ -23,7 +22,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +56,6 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,7 +100,9 @@ import com.sv.tnu.notifications.ScheduleReminders
 import com.sv.tnu.rust.RustScheduleCore
 import com.sv.tnu.schools.SchoolRepository
 import com.sv.tnu.schools.SchoolIds
-import com.sv.tnu.ui.components.UserAvatar
+import com.sv.tnu.grades.GradeOverview
+import com.sv.tnu.grades.GradeRepository
+import com.sv.tnu.schools.tnut.TnutApiClient
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -138,6 +137,14 @@ fun SettingsScreen(
     var editingReminderTomorrow by remember { mutableStateOf<Boolean?>(null) }
 
     val context = LocalContext.current
+    val gradeAccount = authStore.username
+    var gradeOverview by remember(gradeAccount, isTnutStudent) { mutableStateOf<GradeOverview?>(null) }
+    LaunchedEffect(gradeAccount, isTnutStudent) {
+        if (isTnutStudent) {
+            val gradeRepository = GradeRepository(context, authStore, TnutApiClient.create(authStore))
+            gradeOverview = gradeRepository.loadCachedTranscript()?.overview
+        }
+    }
     var remindToday by remember { mutableStateOf(authStore.remindToday) }
     var remindTomorrow by remember { mutableStateOf(authStore.remindTomorrow) }
     var todayMinutes by remember { mutableStateOf(authStore.todayReminderMinutes) }
@@ -267,63 +274,45 @@ fun SettingsScreen(
         ) {
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Student summary card with gradient matching OverviewGpaCard
+            // Academic overview uses the existing portal grade cache without fetching grades.
             AppSummaryCard(isDark = isDark, padding = 18.dp) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppHeaderCircle(isDark = isDark, size = 50.dp) {
-                            UserAvatar(
-                                avatarPath = avatarPath,
-                                defaultIcon = Icons.Default.School,
-                                modifier = Modifier.fillMaxSize(),
-                                iconSize = 28.dp,
-                                contentDescription = "Ảnh đại diện sinh viên",
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Mã SV: ${authStore.username ?: "—"}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isTnutStudent) "Trường Đại học Kỹ thuật Công nghiệp"
-                                    else "Cổng thông tin đào tạo sinh viên",
-                                maxLines = 1,
-                                softWrap = false,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                            )
-                        }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Tổng quan học tập",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Stats in glass row
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         StatItem(
                             modifier = Modifier.weight(1f),
-                            label = "Sinh viên",
-                            value = if (isTnutStudent)
-                                "TNUT" else "—",
+                            label = "GPA tích lũy",
+                            value = gradeOverview?.dtbTichLuy4?.takeIf { it.isNotBlank() && it != "-" && it != "--" } ?: "—",
+                        )
+                        StatItem(
+                            modifier = Modifier.weight(1f),
+                            label = "Tín chỉ đạt",
+                            value = gradeOverview?.soTinChiTichLuy?.takeIf { it.isNotBlank() && it != "-" && it != "--" } ?: "—",
                         )
                         StatItem(
                             modifier = Modifier.weight(1f),
                             label = "Lịch thi",
                             value = "${examCount.scheduled} buổi",
-                        )
-                        StatItem(
-                            modifier = Modifier.weight(1f),
-                            label = "Học kỳ",
-                            value = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
                         )
                     }
                 }
