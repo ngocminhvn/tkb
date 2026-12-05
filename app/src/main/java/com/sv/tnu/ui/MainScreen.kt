@@ -284,7 +284,6 @@ fun MainScreen(
                     TimetableScreen(
                         viewModel = timetableViewModel,
                         contentPadding = PaddingValues(bottom = 88.dp),
-                        onHomeInfo = { appUpdateViewModel.checkForUpdate(manual = true) },
                         showHomeIcon = headerShowsHomeIcon,
                         backButtonScale = backButtonScale.value,
                     )
