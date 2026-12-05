@@ -9,7 +9,7 @@ Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (ch�
 - Lấy dữ liệu theo phiên đăng nhập **trực tiếp** từ [portal.tnut.edu.vn](https://portal.tnut.edu.vn), không qua API/máy chủ trung gian do dự án vận hành.
 - TKB tự lấy danh sách học kỳ TNUT, ưu tiên kỳ hiện tại và bỏ qua những kỳ có ngày kết thúc đã xác minh. Mặc định Tất cả; chạm dòng Học kỳ để chọn một hoặc nhiều kỳ chỉ để lọc hiển thị. Lịch rỗng hợp lệ không cảnh báo hoặc xóa cache. Timeline vẫn bắt đầu từ hôm nay.
 - Lịch thi chưa công bố (API trả thành công nhưng rỗng) không tạo cảnh báo đồng bộ; giữ nguyên lịch thi đã lưu. Chỉ cảnh báo lỗi mạng, HTTP, dữ liệu hoặc ghi cache thực sự.
-- Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Cài đặt hiển thị nhận diện tài khoản SV TNUT, số buổi thi đã lưu và học kỳ hiện tại.
+- Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Cài đặt hiển thị tổng quan học tập (GPA hệ 4, tín chỉ đạt tích lũy từ cache bảng điểm, số buổi thi đã lưu và học kỳ hiện tại); không gọi thêm API bảng điểm, hiển thị dấu — nếu chưa có cache.
 - Giao diện **Kotlin + Jetpack Compose (Material 3 Expressive 1.5)**, chuyển tab một composition với fade không nảy, tab kính chỉ có một chuyển động, vuốt ngang trên nội dung cả ba tab để chuyển liền kề giống thanh Liquid Glass; bỏ vuốt đổi ngày trên timeline, ngày tròn 36dp, các hàng thao tác đồng bộ tối thiểu 88dp và Liquid Glass giữ nguyên; nghiệp vụ lịch, giao thức dữ liệu TNUT và xử lý gói cập nhật chạy bằng **Rust** qua JNI.
 - **Chỉ hỗ trợ Android và TNUT** tại thời điểm tài liệu này được cập nhật. Kiến trúc có interface cho trường khác nhưng chưa bật đổi trường.
 
