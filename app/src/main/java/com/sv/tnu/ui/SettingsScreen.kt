@@ -321,8 +321,12 @@ fun SettingsScreen(
             // Utilities section
             Text(
                 text = "Tiện ích & Cài đặt",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
