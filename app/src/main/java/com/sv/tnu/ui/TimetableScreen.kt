@@ -231,6 +231,16 @@ class TimetableViewModel(
         }
     }
 
+    // Read only the selected semester scope from local storage; independent of Home's exam toggle.
+    internal suspend fun calendarExportSnapshot(includeLessons: Boolean, includeExams: Boolean): Pair<CachedSchedule?, List<ExamEntity>> {
+        val terms = _activeSemesters.value ?: error("Chưa đọc được học kỳ")
+        return withContext(Dispatchers.IO) {
+            val cached = if (includeLessons && terms.isNotEmpty()) repository.scheduleSnapshot(terms).first() else null
+            val exams = if (includeExams && terms.isNotEmpty()) repository.examSnapshot(terms).first() else emptyList()
+            cached to exams
+        }
+    }
+
     fun setSelectedSemesters(selected: Set<Int>) {
         if (_refreshing.value) return
         val valid = selected.intersect(_availableSemesters.value.toSet())
@@ -712,7 +722,6 @@ private data class TimetableListRow(
 fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    onHomeInfo: () -> Unit = {},
     showHomeIcon: Boolean = true,
     backButtonScale: Float = 1f,
 ) {
@@ -724,6 +733,8 @@ fun TimetableScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val returnToTodayRequest by viewModel.returnToTodayRequest.collectAsStateWithLifecycle()
     var noteLesson by remember { mutableStateOf<LessonEntity?>(null) }
+    var showCalendarExport by remember { mutableStateOf(false) }
+    if (showCalendarExport) CalendarExportDialog(viewModel) { showCalendarExport = false }
 
     // The visible timeline starts at today and never exposes past lessons.
     // Re-evaluate the local date after midnight without background polling.
@@ -939,7 +950,7 @@ fun TimetableScreen(
                 showHomeIcon = showHomeIcon,
                 backButtonScale = backButtonScale,
                 onBack = {},
-                onHomeInfo = onHomeInfo,
+                onHomeInfo = { showCalendarExport = true },
             )
         },
         containerColor = Color.Transparent,
