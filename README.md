@@ -22,6 +22,7 @@ Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk *
 - Đăng nhập TNUT, làm mới phiên/token; thông báo rõ khi phiên không còn hợp lệ.
 - Lịch học cuộn dọc từ hôm nay (không mở các ngày cũ); tải thêm ngày theo từng nhóm khi cuộn, chọn ngày/tuần và xem lịch tháng.
 - Xem môn, tiết/giờ, phòng, giảng viên, lớp/nhóm và ghi chú riêng cho buổi học.
+- Nút xuất lịch ở Home ghi lịch học/lịch thi từ hôm nay, theo học kỳ đang chọn, vào lịch Android có quyền ghi (Google Calendar hoặc lịch thiết bị nếu có). Chỉ đọc cache, xin quyền lịch theo thao tác người dùng, bỏ qua sự kiện TKB đã xuất và không tự đồng bộ hoặc xóa lịch cũ.
 - Đồng bộ lịch học và lịch thi; lịch học chỉ lưu những buổi từ hôm nay trở đi, giữ tuần hiện tại và các tuần tương lai. Xem lịch thi giữa kỳ/cuối kỳ, phân trang dữ liệu portal.
 - Lưu lịch học, lịch thi, ghi chú trên thiết bị, sử dụng lại khi không có mạng.
 - Khi mở app, hiển thị lịch đã lưu trong lúc đồng bộ. Sau lần đăng nhập đầu, lịch học tự tải mỗi ngày từ 06:30 giờ Việt Nam, lịch thi tự tải theo chu kỳ riêng 24 giờ. Khi tự đồng bộ lỗi, app thử lại tối đa ba lần với khoảng chờ 5, 15 và 30 phút khi đang mở hoặc quay lại ứng dụng. Nút đồng bộ tải cả hai loại lịch.
