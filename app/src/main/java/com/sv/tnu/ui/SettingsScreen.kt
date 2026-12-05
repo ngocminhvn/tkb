@@ -16,6 +16,7 @@ import com.sv.tnu.ui.components.AppDialog
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -409,10 +411,24 @@ fun SettingsScreen(
                 }
                 CompactSettingRow(
                     icon = Icons.Default.Info,
-                    title = "Thông tin ứng dụng",
+                    title = "Phiên bản",
                     value = appUpdateViewModel.currentVersionName,
                     onClick = { appUpdateViewModel.checkForUpdate(manual = true) },
                     onLongClick = { appUpdateViewModel.checkForUpdate(manual = true, channel = UpdateChannel.DEV) },
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, contentDescription = null,
+                        modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                CompactSettingRow(
+                    icon = Icons.Default.Share,
+                    title = "Chia sẻ ứng dụng",
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "https://ngocminhvn.github.io/tkb/TKB-SV.apk")
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ ứng dụng"))
+                    },
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, contentDescription = null,
                         modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
