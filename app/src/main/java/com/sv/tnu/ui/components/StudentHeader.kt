@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -164,11 +165,8 @@ private fun SemesterMenu(
     isDark: Boolean,
     onSelectionChange: (Set<Int>) -> Unit,
 ) {
-    // The view model stores all terms as an empty set. Keep individual checks
-    // while open, even after the last term is added, so it can be toggled off.
-    var openSelection by remember(available, enabled) { mutableStateOf<Set<Int>?>(null) }
-    val expanded = openSelection != null
-    val checked = openSelection ?: selected
+    // Both the label and the checkmarks use the normalized selection from the view model.
+    var expanded by remember(available, enabled) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -184,12 +182,12 @@ private fun SemesterMenu(
     // Anchor to the semester line itself, not the full header or student ID.
     Box {
         Row(
-            modifier = Modifier.fadeClickable(enabled = enabled) { openSelection = selected },
+            modifier = Modifier.fadeClickable(enabled = enabled) { expanded = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = if (selected.isEmpty()) "Học kỳ: Tất cả"
-                    else "Học kỳ: ${selected.sorted().joinToString(" // ")}",
+                    else "Học kỳ: ${selected.sorted().joinToString(", ")}",
                 modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -205,32 +203,28 @@ private fun SemesterMenu(
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { openSelection = null },
-            // Compensate for the 8dp outer and 12dp inner row padding.
-            offset = DpOffset(x = (-20).dp, y = 2.dp),
-            modifier = Modifier.width(196.dp).heightIn(max = 304.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = if (isDark) Color(0xF5202836) else Color(0xF5F4F9FF),
+            onDismissRequest = { expanded = false },
+            // Align the labels with the header text while keeping the menu close to its anchor.
+            offset = DpOffset(x = (-16).dp, y = 2.dp),
+            modifier = Modifier.width(176.dp).heightIn(max = 304.dp),
+            shape = RoundedCornerShape(18.dp),
+            containerColor = if (isDark) colors.surfaceContainerHigh else Color.White.copy(alpha = 0.97f),
             tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = if (isDark) 0.14f else 0.85f)),
+            shadowElevation = 4.dp,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
         ) {
-            SemesterOption("Tất cả", checked.isEmpty()) {
-                openSelection = emptySet()
+            SemesterOption("Tất cả", selected.isEmpty()) {
                 onSelectionChange(emptySet())
             }
             if (available.isNotEmpty()) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = colors.outlineVariant.copy(alpha = 0.45f),
                 )
             }
             available.forEach { term ->
-                SemesterOption("Học kỳ $term", term in checked) {
-                    val current = openSelection ?: return@SemesterOption
-                    val next = if (term in current) current - term else current + term
-                    openSelection = next
-                    onSelectionChange(next)
+                SemesterOption("Học kỳ $term", term in selected) {
+                    onSelectionChange(if (term in selected) selected - term else selected + term)
                 }
             }
         }
@@ -240,36 +234,46 @@ private fun SemesterMenu(
 @Composable
 private fun SemesterOption(label: String, checked: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val background by animateColorAsState(
-        targetValue = colors.primary.copy(alpha = if (checked) 0.11f else 0f),
-        animationSpec = tween(130),
-        label = "semesterHighlight",
+    val tint by animateColorAsState(
+        targetValue = if (checked) colors.primary else colors.onSurface,
+        animationSpec = tween(140),
+        label = "semesterOptionTint",
+    )
+    val progress = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(140),
+        label = "semesterCheck",
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
             .heightIn(min = 48.dp)
-            .background(background, RoundedCornerShape(12.dp))
-            .semantics { selected = checked }
             .fadeClickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .semantics { selected = checked }
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (checked) colors.primary else colors.onSurface,
+            color = tint,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
         )
-        if (checked) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = null,
+            tint = colors.onPrimary,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer {
+                    alpha = progress.value
+                    scaleX = 0.75f + 0.25f * progress.value
+                    scaleY = scaleX
+                }
+                .background(colors.primary, CircleShape)
+                .padding(2.dp),
+        )
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -30,7 +31,7 @@ fun LiquidGlassTheme(
     }
 }
 
-/** Keep the upstream Liquid Glass motion; suppress only tab-bar haptic feedback. */
+/** Keep the native glass motion and soften the capsule outline in light mode. */
 @Composable
 fun GlassTabBar(
     itemCount: Int,
@@ -41,11 +42,21 @@ fun GlassTabBar(
     height: Dp = 64.dp,
     item: @Composable (index: Int, isSelected: Boolean) -> Unit,
 ) {
+    val style = remember(isDark, height) {
+        val calm = GlassTabBarStyle.Calm(isDark)
+        calm.copy(
+            height = height,
+            bar = if (isDark) calm.bar else calm.bar.copy(
+                capEdgeShadow = 0f,
+                edgeShadow = 0.05f,
+            ),
+        )
+    }
     CompositionLocalProvider(LocalHapticFeedback provides SilentHapticFeedback) {
         com.wexpa.liquidglass.GlassTabBar(
             itemCount = itemCount, selectedIndex = selectedIndex,
             onSelected = onSelected, modifier = modifier,
-            style = GlassTabBarStyle.Calm(isDark).copy(height = height),
+            style = style,
             item = item,
         )
     }
