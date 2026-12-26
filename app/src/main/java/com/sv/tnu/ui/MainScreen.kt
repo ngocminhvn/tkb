@@ -39,7 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Person
@@ -92,8 +92,8 @@ import com.sv.tnu.vmFactory
 import kotlinx.coroutines.delay
 
 enum class NavigationTab(val title: String, val icon: ImageVector) {
-    TIMETABLE("TKB", Icons.Default.DateRange),
     MORE("Thêm", Icons.Default.GridView),
+    TIMETABLE("Thời khóa biểu", Icons.Default.Home),
     SETTINGS("Cài đặt", Icons.Default.Settings),
 }
 
@@ -105,7 +105,7 @@ fun MainScreen(
     appUpdateViewModel: AppUpdateViewModel = viewModel(),
     onLogout: () -> Unit,
 ) {
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(NavigationTab.TIMETABLE.ordinal) }
     var showQuiz by rememberSaveable { mutableStateOf(false) }
     var showGrades by rememberSaveable { mutableStateOf(false) }
     val firstLoginRenderEpoch by timetableViewModel.firstLoginRenderEpoch.collectAsState()
@@ -152,7 +152,7 @@ fun MainScreen(
         }
     }
 
-    BackHandler(enabled = selectedIndex != 0 && !showQuiz && !showGrades) {
+    BackHandler(enabled = selectedIndex != NavigationTab.TIMETABLE.ordinal && !showQuiz && !showGrades) {
         selectNavigationTab(NavigationTab.TIMETABLE.ordinal)
     }
     BackHandler(enabled = selectedIndex == NavigationTab.MORE.ordinal && (showQuiz || showGrades)) {
@@ -317,7 +317,7 @@ private fun MainDialogs(timetable: TimetableViewModel, update: AppUpdateViewMode
 }
 
 /**
- * Trang "Thêm" nằm giữa TKB và Cài đặt, cung cấp các tiện ích học tập (Xem điểm, Ôn tập).
+ * Trang "Thêm" cung cấp các tiện ích học tập (Xem điểm, Ôn tập).
  */
 @Composable
 private fun MoreScreen(
