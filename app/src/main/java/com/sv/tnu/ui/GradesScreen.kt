@@ -40,7 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +59,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -84,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +96,7 @@ import androidx.compose.ui.window.Dialog
 import com.sv.tnu.ui.expressive.expressiveClickable
 import com.sv.tnu.grades.GradeCourse
 import com.sv.tnu.grades.GradeOverview
+import com.sv.tnu.grades.GradeSearch
 import com.sv.tnu.grades.GradeSemester
 import com.sv.tnu.grades.GradeTranscript
 import com.sv.tnu.grades.GradeUiState
@@ -372,23 +375,10 @@ private fun GradeContent(
 ) {
     val isDark = LocalGlassConfig.current.dark
 
-    val filteredSemesters = remember(transcript.semesters, selectedSemester, searchQuery) {
-        val base = if (selectedSemester == null) {
-            transcript.semesters.sortedByDescending { it.hocKy }
-        } else {
-            transcript.semesters.filter { it.hocKy == selectedSemester }
-        }
-        if (searchQuery.isBlank()) {
-            base
-        } else {
-            val q = searchQuery.trim().lowercase()
-            base.mapNotNull { sem ->
-                val matchingCourses = sem.courses.filter {
-                    it.tenMon.lowercase().contains(q) || it.maMon.lowercase().contains(q)
-                }
-                if (matchingCourses.isNotEmpty()) sem.copy(courses = matchingCourses) else null
-            }
-        }
+    val search = remember(transcript.semesters) { GradeSearch(transcript.semesters) }
+    val searching = searchQuery.isNotBlank()
+    val results = remember(search, selectedSemester, searchQuery) {
+        search.find(searchQuery, selectedSemester)
     }
 
     var selectedCourseKey by remember { mutableStateOf<Triple<String, String, String>?>(null) }
@@ -408,11 +398,10 @@ private fun GradeContent(
             top = 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Thông báo bản lưu offline
         if (isOffline) {
-            item {
+            gradeSection {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -440,7 +429,7 @@ private fun GradeContent(
         }
 
         // Thẻ tổng quan GPA tích lũy toàn khóa
-        item {
+        gradeSection {
             OverviewGpaCard(
                 overview = transcript.overview,
                 isDark = isDark,
@@ -448,7 +437,7 @@ private fun GradeContent(
         }
 
         // Chọn học kỳ qua Select Dropdown / Dialog
-        item {
+        gradeSection {
             SemesterSelectCard(
                 semesters = transcript.semesters,
                 selectedSemesterId = selectedSemester,
@@ -458,7 +447,7 @@ private fun GradeContent(
         }
 
         // Ô tìm kiếm và xuất toàn bộ bảng điểm
-        item {
+        gradeSection {
             val colors = MaterialTheme.colorScheme
             val shape = RoundedCornerShape(14.dp)
             Row(
@@ -472,7 +461,7 @@ private fun GradeContent(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            "Tìm tên hoặc mã môn...",
+                            "Tìm môn ở mọi kỳ",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -517,41 +506,15 @@ private fun GradeContent(
             }
         }
 
-        // Danh sách môn học theo học kỳ
-        if (filteredSemesters.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            "Không tìm thấy môn học nào",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        if (!searching && selectedSemester == null && results.isNotEmpty()) {
+            // Preserve full semester statistics in the unfiltered transcript.
+            search.newestFirst.forEach { semester ->
+                item(key = "header_${semester.hocKy}") {
+                    SemesterHeaderCard(semester = semester, isDark = isDark)
+                    Spacer(Modifier.height(14.dp))
                 }
-            }
-        } else {
-            filteredSemesters.forEach { semester ->
-                if (selectedSemester == null) {
-                    item(key = "header_${semester.hocKy}") {
-                        SemesterHeaderCard(semester = semester, isDark = isDark)
-                    }
-                }
-
-                item(key = "table_${semester.hocKy}") {
-                    if (semester.courses.isNotEmpty()) {
+                if (semester.courses.isNotEmpty()) {
+                    item(key = "table_${semester.hocKy}") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = AppCardDefaults.shape,
@@ -566,12 +529,75 @@ private fun GradeContent(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                    }
+                }
+            }
+        } else {
+            stickyHeader(key = "grade_columns") {
+                Box(Modifier.clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))) {
+                    GradeTableRow()
+                }
+            }
+            if (results.isEmpty()) {
+                item(key = "no_courses") {
+                    Box(
+                        modifier = Modifier
+                            .animateItem(fadeInSpec = tween(160), fadeOutSpec = tween(90))
+                            .fillMaxWidth()
+                            .height(148.dp)
+                            .background(AppCardDefaults.colors().containerColor, tableBottomShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SearchOff,
+                            contentDescription = "Không tìm thấy môn học",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(38.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(results, key = { _, row -> row.key }) { index, row ->
+                val term = row.semester
+                val startOfTerm = index == 0 || results[index - 1].semester.hocKy != term.hocKy
+                val shape = if (index == results.lastIndex) tableBottomShape else RectangleShape
+                Column(
+                    modifier = Modifier
+                        .animateItem(fadeInSpec = tween(160), placementSpec = tween(180), fadeOutSpec = tween(90))
+                        .fillMaxWidth()
+                        .background(AppCardDefaults.colors().containerColor, shape),
+                ) {
+                    AnimatedVisibility(
+                        visible = searching && startOfTerm,
+                        enter = fadeIn(tween(140)) + expandVertically(tween(160)),
+                        exit = fadeOut(tween(90)) + shrinkVertically(tween(140)),
+                    ) {
+                        Text(
+                            text = term.tenHocKy.ifBlank { "Học kỳ ${term.hocKy}" },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    GradeTableRow(row.course) {
+                        selectedCourseKey = Triple(term.hocKy, row.course.maMon, row.course.nhomTo)
                     }
                 }
             }
         }
     }
 }
+
+private fun LazyListScope.gradeSection(content: @Composable () -> Unit) {
+    item {
+        content()
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+private val tableBottomShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
 
 /**
  * Thẻ Select chọn học kỳ (thay vì dàn ngang nhiều chip).
