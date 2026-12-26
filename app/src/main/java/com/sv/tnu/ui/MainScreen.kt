@@ -14,18 +14,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,13 +69,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +90,6 @@ import com.sv.tnu.ui.glass.GlassTabBar
 import com.sv.tnu.update.AppUpdateViewModel
 import com.sv.tnu.vmFactory
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 enum class NavigationTab(val title: String, val icon: ImageVector) {
     TIMETABLE("TKB", Icons.Default.DateRange),
@@ -108,7 +97,6 @@ enum class NavigationTab(val title: String, val icon: ImageVector) {
     SETTINGS("Cài đặt", Icons.Default.Settings),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
     authStore: AuthStore,
@@ -151,9 +139,7 @@ fun MainScreen(
         }
     }
 
-    // Keep selectedIndex as the only source of truth for both content and
-    // GlassTabBar. Recreating the bar at each edge swipe snaps its optical
-    // selector and causes a visible hitch.
+    // Share one selection state between the page and the persistent GlassTabBar.
     fun selectNavigationTab(index: Int) {
         if (index !in NavigationTab.entries.indices) return
         selectedIndex = index
@@ -175,7 +161,7 @@ fun MainScreen(
     }
 
     // Keep only a near-imperceptible opacity handoff. No lateral movement,
-    // spring or overshoot on tab taps, Back, or edge-swipe navigation.
+    // spring or overshoot on tab taps or Back.
     val pageOpacity = remember { Animatable(1f) }
     var previousTabIndex by remember { mutableIntStateOf(selectedIndex) }
     LaunchedEffect(selectedIndex) {
@@ -189,100 +175,12 @@ fun MainScreen(
         }
     }
 
-    // Release both system Back edges whenever tab swipes are unavailable.
-    val tabGestures = if (showQuiz || showGrades || WindowInsets.isImeVisible) {
-        Modifier
-    } else {
-        val density = LocalDensity.current
-        val edgeSwipeWidthPx = with(density) { 80.dp.toPx() }
-        val edgeSwipeThresholdPx = with(density) { 42.dp.toPx() }
-        val edgeSystemExclusionHeightPx = with(density) { 180.dp.toPx() }
-        Modifier
-            .systemGestureExclusion { coordinates ->
-                val height = coordinates.size.height.toFloat()
-                val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
-                Rect(
-                    left = 0f,
-                    top = top,
-                    right = edgeSwipeWidthPx.coerceAtMost(coordinates.size.width.toFloat()),
-                    bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
-                )
-            }
-            .systemGestureExclusion { coordinates ->
-                val width = coordinates.size.width.toFloat()
-                val height = coordinates.size.height.toFloat()
-                val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
-                Rect(
-                    left = (width - edgeSwipeWidthPx).coerceAtLeast(0f),
-                    top = top,
-                    right = width,
-                    bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
-                )
-            }
-            .pointerInput(selectedIndex, edgeSwipeWidthPx, edgeSwipeThresholdPx) {
-                val touchSlop = viewConfiguration.touchSlop
-                awaitEachGesture {
-                    // Record the original DOWN position. detectHorizontalDragGestures
-                    // reports its start after touch slop, which can move the
-                    // reported point outside a narrow edge hit area.
-                    val down = awaitFirstDown(
-                        requireUnconsumed = false,
-                        pass = PointerEventPass.Initial,
-                    )
-                    val startsAtEdge = down.position.x <= edgeSwipeWidthPx ||
-                        down.position.x >= size.width - edgeSwipeWidthPx
-                    if (!startsAtEdge) return@awaitEachGesture
-
-                    var totalX = 0f
-                    var totalY = 0f
-                    var horizontalDragStarted = false
-
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val deltaX = change.position.x - change.previousPosition.x
-                        val deltaY = change.position.y - change.previousPosition.y
-                        totalX += deltaX
-                        totalY += deltaY
-
-                        if (!horizontalDragStarted) {
-                            val absX = abs(totalX)
-                            val absY = abs(totalY)
-                            when {
-                                absY > touchSlop && absY > absX -> break
-                                absX > touchSlop && absX > absY * 1.15f -> {
-                                    horizontalDragStarted = true
-                                    change.consume()
-                                }
-                            }
-                        } else {
-                            change.consume()
-                        }
-
-                        if (!change.pressed) break
-                    }
-
-                    if (horizontalDragStarted && abs(totalX) >= edgeSwipeThresholdPx) {
-                        val next = if (totalX < 0f) {
-                            selectedIndex + 1
-                        } else {
-                            selectedIndex - 1
-                        }
-                        if (next in NavigationTab.entries.indices && next != selectedIndex) {
-                            selectNavigationTab(next)
-                        }
-                    }
-                }
-            }
-    }
-
     // Reserve space at the end of scrollable content, never outside its viewport.
     val tabContentPadding = PaddingValues(bottom = 104.dp)
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(tabGestures)
                 .graphicsLayer { alpha = pageOpacity.value },
         ) {
             when (NavigationTab.entries[selectedIndex]) {

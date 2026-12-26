@@ -214,7 +214,7 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 - Rust `quiz.rs` chấp nhận `a.` đứng riêng rồi các dòng code, `a` đơn lẻ, câu thiếu dấu sau chỉ số, câu `491.` không có tiền tố Câu, và lựa chọn B trước A. Giữ nguyên ngắt dòng code C++; không được loại bỏ câu chỉ vì nhãn nằm trên đoạn khác.
 - Hồi quy bằng tài liệu Tin học kỹ thuật có 500 câu và định dạng kết hợp: kiểm tra 500 câu, 4 lựa chọn mỗi câu, 2 câu thiếu đáp án màu đỏ và 2 câu nhiều lựa chọn màu đỏ theo nguồn; không commit tài liệu riêng của người dùng vào repo.
 
-- Navigation gesture: `MainScreen.kt` nhận vuốt tab từ hai cạnh bằng pointer input mức thấp, lưu đúng vị trí DOWN và chỉ nhận khi kéo ngang vượt touch slop (không tranh cuộn dọc). Vùng cạnh rộng 80dp, ngưỡng chuyển tab 42dp; `systemGestureExclusion` chỉ áp dụng dải cao 180dp ở giữa mỗi cạnh để giữ Android Back ở phần trên/dưới. Chỉ chuyển một tab qua `selectNavigationTab()`; không thêm animation chuyển cảnh hoặc rung. `TimetableScreen.kt` giữ nguyên logic ngày/scroll; Khi mở Quiz, Grades hoặc bàn phím, bỏ cả hai vùng `systemGestureExclusion` và bộ nhận vuốt tab để Android xử lý Back từ hai cạnh.
+- Điều hướng trong `MainScreen.kt` dùng thanh Liquid Glass và Android Back. Nội dung không bắt vuốt đổi tab và không dành riêng vùng ở hai cạnh. Giữ thao tác cuộn danh sách và vuốt dọc mở hoặc thu lịch tháng.
 
 - Các hàng Tiện ích/Cài đặt dùng card riêng, bố cục một dòng và `heightIn(min = 56.dp)`; giữ thông tin bên phải và tránh cắt mất nội dung.
 
