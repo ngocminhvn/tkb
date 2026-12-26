@@ -1353,10 +1353,10 @@ private fun QuizQuestionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
+                        .expressiveClickable(enabled = enabled) { onToggle(index) }
                         .background(rowBgColor, RoundedCornerShape(12.dp))
                         .border(1.dp, rowBorderColor, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .expressiveClickable(enabled = enabled) { onToggle(index) }
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

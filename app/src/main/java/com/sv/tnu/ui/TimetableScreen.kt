@@ -1325,9 +1325,9 @@ private fun LessonCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .expressiveClickable(onClick = onEditNote)
                         .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                        .expressiveClickable(onClick = onEditNote)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

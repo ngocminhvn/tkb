@@ -1,7 +1,7 @@
 package com.sv.tnu.ui.expressive
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,48 +13,63 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 
-/**
- * M3 Expressive touch feedback for existing cards and rows.
- * Preserves the content and the custom Liquid Glass background.
- */
+/** Apply before the card's shadow, border and background so they scale together. */
 fun Modifier.expressiveClickable(
     enabled: Boolean = true,
     onClick: () -> Unit,
-): Modifier = composed {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.975f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "expressivePress",
-    )
-    graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(
-            enabled = enabled,
-            interactionSource = interaction,
-            indication = LocalIndication.current,
-            onClick = onClick,
-        )
-}
+): Modifier = pressFeedback(enabled, onClick)
 
-/** Same press feedback with an optional alternate action on a long press. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.expressiveCombinedClickable(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+): Modifier = pressFeedback(true, onClick, onLongClick)
+
+/** Plain text and table rows stay aligned while pressed. */
+fun Modifier.fadeClickable(
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = pressFeedback(enabled, onClick, fade = true)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.pressFeedback(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    fade: Boolean = false,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "expressiveLongPress",
+    val active = enabled && pressed
+    val feedback = animateFloatAsState(
+        targetValue = when {
+            !active -> 1f
+            fade -> 0.48f
+            else -> 0.975f
+        },
+        animationSpec = if (fade) tween(durationMillis = if (active) 65 else 220)
+            else MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "pressFeedback",
     )
-    graphicsLayer { scaleX = scale; scaleY = scale }
-        .combinedClickable(
+    // Keep hit testing at the original size. The layer provides all visual feedback.
+    val target = if (onLongClick == null) {
+        clickable(
+            enabled = enabled,
             interactionSource = interaction,
-            indication = LocalIndication.current,
+            indication = null,
+            onClick = onClick,
+        )
+    } else {
+        combinedClickable(
+            enabled = enabled,
+            interactionSource = interaction,
+            indication = null,
             onClick = onClick,
             onLongClick = onLongClick,
         )
+    }
+    target.graphicsLayer {
+        alpha = if (fade) feedback.value else 1f
+        scaleX = if (fade) 1f else feedback.value
+        scaleY = scaleX
+    }
 }

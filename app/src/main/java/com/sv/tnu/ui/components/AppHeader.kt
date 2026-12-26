@@ -55,6 +55,7 @@ internal fun AppHeaderCircle(
 ) {
     Box(
         modifier = Modifier.size(size)
+            .then(if (onClick != null) Modifier.expressiveClickable(enabled = enabled, onClick = onClick) else Modifier)
             .shadow(
                 elevation = 3.dp,
                 shape = CircleShape,
@@ -62,8 +63,7 @@ internal fun AppHeaderCircle(
             )
             .background(if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.65f), CircleShape)
             .border(1.dp, if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f), CircleShape)
-            .clip(CircleShape)
-            .then(if (onClick != null) Modifier.expressiveClickable(enabled = enabled, onClick = onClick) else Modifier),
+            .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

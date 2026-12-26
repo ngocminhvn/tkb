@@ -1,11 +1,11 @@
 package com.sv.tnu.ui.components
 
+import com.sv.tnu.ui.expressive.fadeClickable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,7 +79,7 @@ internal fun StudentHeader(
             text = {
                 Column {
                     Row(
-                        modifier = Modifier.clickable { draftSemesters = emptySet() },
+                        modifier = Modifier.fadeClickable { draftSemesters = emptySet() },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
@@ -97,7 +97,7 @@ internal fun StudentHeader(
                                 draftSemesters = if (checked) draftSemesters - term else draftSemesters + term
                             }
                             Row(
-                                modifier = Modifier.clickable { toggle() },
+                                modifier = Modifier.fadeClickable { toggle() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(checked = checked, onCheckedChange = { toggle() })
@@ -148,7 +148,7 @@ internal fun StudentHeader(
             Text(
                 text = if (selectedSemesters.isEmpty()) "Học kỳ: Tất cả ▾"
                     else "Học kỳ: ${selectedSemesters.sorted().joinToString(" // ")} ▾",
-                modifier = Modifier.clickable(enabled = !refreshing) {
+                modifier = Modifier.fadeClickable(enabled = !refreshing) {
                     draftSemesters = selectedSemesters
                     showSemesterOptions = true
                 },

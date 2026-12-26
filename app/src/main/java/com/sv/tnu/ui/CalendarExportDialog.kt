@@ -1,5 +1,6 @@
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.expressive.fadeClickable
 import android.Manifest
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -8,7 +9,6 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -240,7 +240,7 @@ internal fun CalendarExportDialog(viewModel: TimetableViewModel, onDismiss: () -
                     Text("Đang đọc danh sách lịch…")
                 } else {
                     calendars.forEach { item ->
-                        Row(Modifier.fillMaxWidth().clickable(enabled = !exporting) { selected = item.id },
+                        Row(Modifier.fillMaxWidth().fadeClickable(enabled = !exporting) { selected = item.id },
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = selected == item.id, onClick = { selected = item.id }, enabled = !exporting)
                             Column {

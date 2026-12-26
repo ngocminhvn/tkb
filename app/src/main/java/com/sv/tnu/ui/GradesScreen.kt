@@ -2,6 +2,7 @@
 
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.expressive.fadeClickable
 import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
@@ -26,7 +27,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -938,7 +938,7 @@ private fun SemesterStatistics(semester: GradeSemester) {
         }
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(top = 10.dp, bottom = 2.dp),
+        modifier = Modifier.fillMaxWidth().fadeClickable { expanded = !expanded }.padding(top = 10.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -974,7 +974,7 @@ private fun GradeTableRow(course: GradeCourse? = null, onClick: () -> Unit = {})
     val header = course == null
     Row(
         modifier = Modifier.fillMaxWidth()
-            .then(if (header) Modifier.background(colors.surfaceContainerHighest) else Modifier.clickable(onClick = onClick))
+            .then(if (header) Modifier.background(colors.surfaceContainerHighest) else Modifier.fadeClickable(onClick = onClick))
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),

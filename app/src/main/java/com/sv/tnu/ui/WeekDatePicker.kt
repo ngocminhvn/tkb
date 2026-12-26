@@ -1,14 +1,11 @@
 package com.sv.tnu.ui
 
+import com.sv.tnu.ui.expressive.fadeClickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -228,24 +225,13 @@ fun WeekDatePicker(
                 )
             }
         }
-        val monthToggleInteraction = remember { MutableInteractionSource() }
-        val monthTogglePressed by monthToggleInteraction.collectIsPressedAsState()
-        val monthToggleAlpha = animateFloatAsState(
-            targetValue = if (monthTogglePressed) 0.48f else 1f,
-            animationSpec = tween(durationMillis = if (monthTogglePressed) 65 else 220),
-            label = "monthToggleAlpha",
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(
-                    interactionSource = monthToggleInteraction,
-                    indication = null,
-                ) {
+                .fadeClickable {
                     showMonth = !showMonth
                     if (showMonth) monthOffset = 0
                 }
-                .graphicsLayer { alpha = monthToggleAlpha.value }
                 .padding(vertical = 3.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,

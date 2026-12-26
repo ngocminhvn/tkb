@@ -657,7 +657,13 @@ private fun CompactSettingRow(
     trailing: @Composable () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            when {
+                onClick == null -> Modifier
+                onLongClick == null -> Modifier.expressiveClickable(onClick = onClick)
+                else -> Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick)
+            },
+        ),
         shape = AppCardDefaults.shape,
         colors = AppCardDefaults.colors(),
         elevation = AppCardDefaults.elevation(),
@@ -665,9 +671,6 @@ private fun CompactSettingRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                .then(if (onClick == null) Modifier else if (onLongClick == null)
-                    Modifier.expressiveClickable(onClick = onClick)
-                    else Modifier.expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick))
                 .heightIn(min = 56.dp)
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
