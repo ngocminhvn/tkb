@@ -7,7 +7,7 @@ import com.sv.tnu.ui.components.StudentHeader
 import com.sv.tnu.ui.theme.AppCardDefaults
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -17,6 +17,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,20 +62,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +94,9 @@ import com.sv.tnu.ui.glass.GlassTabBar
 import com.sv.tnu.update.AppUpdateViewModel
 import com.sv.tnu.vmFactory
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class NavigationTab(val title: String, val icon: ImageVector) {
     MORE("Thêm", Icons.Default.GridView),
@@ -97,6 +104,7 @@ enum class NavigationTab(val title: String, val icon: ImageVector) {
     SETTINGS("Cài đặt", Icons.Default.Settings),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
     authStore: AuthStore,
@@ -105,25 +113,20 @@ fun MainScreen(
     appUpdateViewModel: AppUpdateViewModel = viewModel(),
     onLogout: () -> Unit,
 ) {
-    var selectedIndex by rememberSaveable { mutableIntStateOf(NavigationTab.TIMETABLE.ordinal) }
+    val home = NavigationTab.TIMETABLE.ordinal
+    val pager = rememberPagerState(initialPage = home) { NavigationTab.entries.size }
+    val scope = rememberCoroutineScope()
+    val selectedIndex = pager.settledPage
     var showQuiz by rememberSaveable { mutableStateOf(false) }
     var showGrades by rememberSaveable { mutableStateOf(false) }
     val firstLoginRenderEpoch by timetableViewModel.firstLoginRenderEpoch.collectAsState()
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
-    val isHomeDestination = selectedIndex == NavigationTab.TIMETABLE.ordinal && !showQuiz && !showGrades
-    val backButtonScale = remember { Animatable(1f) }
-    var headerShowsHomeIcon by remember { mutableStateOf(isHomeDestination) }
-    LaunchedEffect(isHomeDestination) {
-        if (headerShowsHomeIcon != isHomeDestination) {
-            backButtonScale.animateTo(
-                targetValue = 0.72f,
-                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-            )
-            headerShowsHomeIcon = isHomeDestination
-            backButtonScale.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-            )
+
+    // Keep the outgoing detail screen visible until navigation finishes.
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex != NavigationTab.MORE.ordinal) {
+            showQuiz = false
+            showGrades = false
         }
     }
 
@@ -139,16 +142,13 @@ fun MainScreen(
         }
     }
 
-    // Share one selection state between the page and the persistent GlassTabBar.
     fun selectNavigationTab(index: Int) {
         if (index !in NavigationTab.entries.indices) return
-        selectedIndex = index
-        if (index != NavigationTab.MORE.ordinal) {
-            showQuiz = false
-            showGrades = false
-        }
-        if (index == NavigationTab.TIMETABLE.ordinal) {
-            timetableViewModel.requestReturnToToday()
+        if (index == home) timetableViewModel.requestReturnToToday()
+        scope.launch {
+            val distance = abs(index - (pager.currentPage + pager.currentPageOffsetFraction))
+            val duration = (110 + 120 * distance.coerceIn(0f, 1f)).roundToInt()
+            pager.animateScrollToPage(index, animationSpec = tween(duration, easing = FastOutSlowInEasing))
         }
     }
 
@@ -160,94 +160,78 @@ fun MainScreen(
         showGrades = false
     }
 
-    // Keep only a near-imperceptible opacity handoff. No lateral movement,
-    // spring or overshoot on tab taps or Back.
-    val pageOpacity = remember { Animatable(1f) }
-    var previousTabIndex by remember { mutableIntStateOf(selectedIndex) }
-    LaunchedEffect(selectedIndex) {
-        if (previousTabIndex != selectedIndex) {
-            previousTabIndex = selectedIndex
-            pageOpacity.snapTo(0.985f)
-            pageOpacity.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing),
-            )
-        }
-    }
-
     // Reserve space at the end of scrollable content, never outside its viewport.
     val tabContentPadding = PaddingValues(bottom = 104.dp)
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = pageOpacity.value },
-        ) {
-            when (NavigationTab.entries[selectedIndex]) {
-            NavigationTab.TIMETABLE -> {
-                // Equivalent to leaving and reopening this tab once after the
-                // first successful sync; preserves the ViewModel and Room data.
-                // The epoch does not change on subsequent cached app starts.
-                key(firstLoginRenderEpoch) {
-                    TimetableScreen(
-                        viewModel = timetableViewModel,
-                        contentPadding = tabContentPadding,
-                        showHomeIcon = headerShowsHomeIcon,
-                        backButtonScale = backButtonScale.value,
-                    )
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            userScrollEnabled = !showQuiz && !showGrades && !WindowInsets.isImeVisible,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                pagerSnapDistance = PagerSnapDistance.atMost(1),
+                snapAnimationSpec = spring(dampingRatio = 0.83f, stiffness = 438.649f),
+                snapPositionalThreshold = 0.40f,
+            ),
+            overscrollEffect = null,
+        ) { page ->
+            when (NavigationTab.entries[page]) {
+                NavigationTab.TIMETABLE -> {
+                    // Equivalent to leaving and reopening this tab once after the
+                    // first successful sync; preserves the ViewModel and Room data.
+                    // The epoch does not change on subsequent cached app starts.
+                    key(firstLoginRenderEpoch) {
+                        TimetableScreen(
+                            viewModel = timetableViewModel,
+                            contentPadding = tabContentPadding,
+                        )
+                    }
                 }
-            }
-            NavigationTab.MORE -> {
-                if (showGrades) {
-                    val context = LocalContext.current
-                    val gradesVm: GradeViewModel = viewModel(
-                        factory = vmFactory {
-                            val api = TnutApiClient.create(authStore)
-                            val gradeRepo = GradeRepository(context, authStore, api)
-                            GradeViewModel(gradeRepo)
-                        }
-                    )
-                    GradesScreen(
-                        viewModel = gradesVm,
-                        headerViewModel = timetableViewModel,
-                        onBack = { showGrades = false },
-                        showHomeIcon = headerShowsHomeIcon,
-                        backButtonScale = backButtonScale.value,
-                        contentPadding = tabContentPadding,
-                    )
-                } else if (showQuiz) {
-                    QuizScreen(
-                        onBack = { showQuiz = false },
-                        headerViewModel = timetableViewModel,
-                        showHomeIcon = headerShowsHomeIcon,
-                        backButtonScale = backButtonScale.value,
-                        contentPadding = tabContentPadding,
-                    )
-                } else {
-                    MoreScreen(
-                        headerViewModel = timetableViewModel,
-                        showHomeIcon = headerShowsHomeIcon,
-                        backButtonScale = backButtonScale.value,
+                NavigationTab.MORE -> {
+                    if (showGrades) {
+                        val context = LocalContext.current
+                        val gradesVm: GradeViewModel = viewModel(
+                            factory = vmFactory {
+                                val api = TnutApiClient.create(authStore)
+                                val gradeRepo = GradeRepository(context, authStore, api)
+                                GradeViewModel(gradeRepo)
+                            }
+                        )
+                        GradesScreen(
+                            viewModel = gradesVm,
+                            headerViewModel = timetableViewModel,
+                            onBack = { showGrades = false },
+                            contentPadding = tabContentPadding,
+                        )
+                    } else if (showQuiz) {
+                        QuizScreen(
+                            onBack = { showQuiz = false },
+                            headerViewModel = timetableViewModel,
+                            contentPadding = tabContentPadding,
+                        )
+                    } else {
+                        MoreScreen(
+                            headerViewModel = timetableViewModel,
+                            onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
+                            onOpenGrades = { showGrades = true },
+                            onOpenQuiz = { showQuiz = true },
+                            contentPadding = tabContentPadding,
+                        )
+                    }
+                }
+                NavigationTab.SETTINGS -> {
+                    SettingsScreen(
+                        authStore = authStore,
+                        repository = repository,
+                        timetableViewModel = timetableViewModel,
+                        appUpdateViewModel = appUpdateViewModel,
+                        onLogout = onLogout,
+                        active = selectedIndex == page,
                         onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
-                        onOpenGrades = { showGrades = true },
-                        onOpenQuiz = { showQuiz = true },
                         contentPadding = tabContentPadding,
                     )
                 }
-            }
-            NavigationTab.SETTINGS -> {
-                SettingsScreen(
-                    authStore = authStore,
-                    repository = repository,
-                    timetableViewModel = timetableViewModel,
-                    appUpdateViewModel = appUpdateViewModel,
-                    onLogout = onLogout,
-                    onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
-                    showHomeIcon = headerShowsHomeIcon,
-                    backButtonScale = backButtonScale.value,
-                    contentPadding = tabContentPadding,
-                )
-            }
             }
         }
 
@@ -255,10 +239,10 @@ fun MainScreen(
         val selectedColor = MaterialTheme.colorScheme.primary
         val unselectedColor = if (isDark) Color(0xFF9EA7B8) else Color(0xFF5E6573)
 
-        // Persistent glass selector follows the same selectedIndex as the page.
+        // The bar stays fixed while pages move underneath it.
         GlassTabBar(
                     itemCount = NavigationTab.entries.size,
-                    selectedIndex = selectedIndex,
+                    selectedIndex = pager.targetPage,
                     onSelected = { index -> selectNavigationTab(index) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -322,8 +306,6 @@ private fun MainDialogs(timetable: TimetableViewModel, update: AppUpdateViewMode
 @Composable
 private fun MoreScreen(
     headerViewModel: TimetableViewModel,
-    showHomeIcon: Boolean,
-    backButtonScale: Float,
     onBack: () -> Unit = {},
     onOpenGrades: () -> Unit,
     onOpenQuiz: () -> Unit,
@@ -334,8 +316,7 @@ private fun MoreScreen(
         topBar = {
             StudentHeader(
                 viewModel = headerViewModel,
-                showHomeIcon = showHomeIcon,
-                backButtonScale = backButtonScale,
+                showHomeIcon = false,
                 onBack = onBack,
             )
         },

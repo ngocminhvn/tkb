@@ -214,7 +214,7 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 - Rust `quiz.rs` chấp nhận `a.` đứng riêng rồi các dòng code, `a` đơn lẻ, câu thiếu dấu sau chỉ số, câu `491.` không có tiền tố Câu, và lựa chọn B trước A. Giữ nguyên ngắt dòng code C++; không được loại bỏ câu chỉ vì nhãn nằm trên đoạn khác.
 - Hồi quy bằng tài liệu Tin học kỹ thuật có 500 câu và định dạng kết hợp: kiểm tra 500 câu, 4 lựa chọn mỗi câu, 2 câu thiếu đáp án màu đỏ và 2 câu nhiều lựa chọn màu đỏ theo nguồn; không commit tài liệu riêng của người dùng vào repo.
 
-- Điều hướng trong `MainScreen.kt` dùng thanh Liquid Glass và Android Back. Nội dung không bắt vuốt đổi tab và không dành riêng vùng ở hai cạnh. Giữ thao tác cuộn danh sách và vuốt dọc mở hoặc thu lịch tháng.
+- Điều hướng trong `MainScreen.kt` dùng HorizontalPager giữa Thêm, Thời khóa biểu và Cài đặt. Vuốt ngang trên nội dung chuyển tối đa một trang, không chiếm hai cạnh Android Back. Tắt vuốt khi mở Xem điểm, Ôn tập hoặc bàn phím. Giữ thanh Liquid Glass ngoài pager và giữ cuộn dọc, vuốt lịch tháng.
 
 - Các hàng Tiện ích/Cài đặt dùng card riêng, bố cục một dòng và `heightIn(min = 56.dp)`; giữ thông tin bên phải và tránh cắt mất nội dung.
 

@@ -117,6 +117,7 @@ fun SettingsScreen(
     timetableViewModel: TimetableViewModel,
     appUpdateViewModel: com.sv.tnu.update.AppUpdateViewModel,
     onLogout: () -> Unit,
+    active: Boolean = true,
     onBack: () -> Unit = {},
     showHomeIcon: Boolean = false,
     backButtonScale: Float = 1f,
@@ -141,8 +142,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val gradeAccount = authStore.username
     var gradeOverview by remember(gradeAccount, isTnutStudent) { mutableStateOf<GradeOverview?>(null) }
-    LaunchedEffect(gradeAccount, isTnutStudent) {
-        if (isTnutStudent) {
+    LaunchedEffect(active, gradeAccount, isTnutStudent) {
+        if (active && isTnutStudent) {
             val gradeRepository = GradeRepository(context, authStore, TnutApiClient.create(authStore))
             gradeOverview = gradeRepository.loadCachedTranscript()?.overview
         }
@@ -194,7 +195,8 @@ fun SettingsScreen(
     fun pickReminderTime(tomorrow: Boolean) {
         editingReminderTomorrow = tomorrow
     }
-    LaunchedEffect(authStore.username, avatarPath) {
+    LaunchedEffect(active, authStore.username, avatarPath) {
+        if (!active) return@LaunchedEffect
         val username = authStore.username
         if (!username.isNullOrBlank() && avatarPath.isNullOrBlank()) {
             repository.fetchAndSaveAvatar(username)
