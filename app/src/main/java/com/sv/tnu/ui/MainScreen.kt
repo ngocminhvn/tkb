@@ -21,6 +21,9 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -103,6 +106,7 @@ enum class NavigationTab(val title: String, val icon: ImageVector) {
     SETTINGS("Cài đặt", Icons.Default.Settings),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
     authStore: AuthStore,
@@ -183,96 +187,98 @@ fun MainScreen(
         }
     }
 
-    val density = LocalDensity.current
-    val edgeSwipeWidthPx = with(density) { 80.dp.toPx() }
-    val edgeSwipeThresholdPx = with(density) { 42.dp.toPx() }
-    val edgeSystemExclusionHeightPx = with(density) { 180.dp.toPx() }
+    // Release both system Back edges whenever tab swipes are unavailable.
+    val tabGestures = if (showQuiz || showGrades || WindowInsets.isImeVisible) {
+        Modifier
+    } else {
+        val density = LocalDensity.current
+        val edgeSwipeWidthPx = with(density) { 80.dp.toPx() }
+        val edgeSwipeThresholdPx = with(density) { 42.dp.toPx() }
+        val edgeSystemExclusionHeightPx = with(density) { 180.dp.toPx() }
+        Modifier
+            .systemGestureExclusion { coordinates ->
+                val height = coordinates.size.height.toFloat()
+                val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
+                Rect(
+                    left = 0f,
+                    top = top,
+                    right = edgeSwipeWidthPx.coerceAtMost(coordinates.size.width.toFloat()),
+                    bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
+                )
+            }
+            .systemGestureExclusion { coordinates ->
+                val width = coordinates.size.width.toFloat()
+                val height = coordinates.size.height.toFloat()
+                val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
+                Rect(
+                    left = (width - edgeSwipeWidthPx).coerceAtLeast(0f),
+                    top = top,
+                    right = width,
+                    bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
+                )
+            }
+            .pointerInput(selectedIndex, edgeSwipeWidthPx, edgeSwipeThresholdPx) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    // Record the original DOWN position. detectHorizontalDragGestures
+                    // reports its start after touch slop, which can move the
+                    // reported point outside a narrow edge hit area.
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial,
+                    )
+                    val startsAtEdge = down.position.x <= edgeSwipeWidthPx ||
+                        down.position.x >= size.width - edgeSwipeWidthPx
+                    if (!startsAtEdge) return@awaitEachGesture
+
+                    var totalX = 0f
+                    var totalY = 0f
+                    var horizontalDragStarted = false
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val deltaX = change.position.x - change.previousPosition.x
+                        val deltaY = change.position.y - change.previousPosition.y
+                        totalX += deltaX
+                        totalY += deltaY
+
+                        if (!horizontalDragStarted) {
+                            val absX = abs(totalX)
+                            val absY = abs(totalY)
+                            when {
+                                absY > touchSlop && absY > absX -> break
+                                absX > touchSlop && absX > absY * 1.15f -> {
+                                    horizontalDragStarted = true
+                                    change.consume()
+                                }
+                            }
+                        } else {
+                            change.consume()
+                        }
+
+                        if (!change.pressed) break
+                    }
+
+                    if (horizontalDragStarted && abs(totalX) >= edgeSwipeThresholdPx) {
+                        val next = if (totalX < 0f) {
+                            selectedIndex + 1
+                        } else {
+                            selectedIndex - 1
+                        }
+                        if (next in NavigationTab.entries.indices && next != selectedIndex) {
+                            selectNavigationTab(next)
+                        }
+                    }
+                }
+            }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // Keep Android Back everywhere except a small, predictable
-                // 180dp-high strip on each side. This lets edge-tab swipes
-                // start close to the physical edge without stealing Back globally.
-                .systemGestureExclusion { coordinates ->
-                    val height = coordinates.size.height.toFloat()
-                    val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
-                    Rect(
-                        left = 0f,
-                        top = top,
-                        right = edgeSwipeWidthPx.coerceAtMost(coordinates.size.width.toFloat()),
-                        bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
-                    )
-                }
-                .systemGestureExclusion { coordinates ->
-                    val width = coordinates.size.width.toFloat()
-                    val height = coordinates.size.height.toFloat()
-                    val top = ((height - edgeSystemExclusionHeightPx) / 2f).coerceAtLeast(0f)
-                    Rect(
-                        left = (width - edgeSwipeWidthPx).coerceAtLeast(0f),
-                        top = top,
-                        right = width,
-                        bottom = (top + edgeSystemExclusionHeightPx).coerceAtMost(height),
-                    )
-                }
-                .pointerInput(selectedIndex, showQuiz, showGrades) {
-                    if (showQuiz || showGrades) return@pointerInput
-
-                    val touchSlop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        // Record the original DOWN position. detectHorizontalDragGestures
-                        // reports its start after touch slop, which can move the
-                        // reported point outside a narrow edge hit area.
-                        val down = awaitFirstDown(
-                            requireUnconsumed = false,
-                            pass = PointerEventPass.Initial,
-                        )
-                        val startsAtEdge = down.position.x <= edgeSwipeWidthPx ||
-                            down.position.x >= size.width - edgeSwipeWidthPx
-                        if (!startsAtEdge) return@awaitEachGesture
-
-                        var totalX = 0f
-                        var totalY = 0f
-                        var horizontalDragStarted = false
-
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val deltaX = change.position.x - change.previousPosition.x
-                            val deltaY = change.position.y - change.previousPosition.y
-                            totalX += deltaX
-                            totalY += deltaY
-
-                            if (!horizontalDragStarted) {
-                                val absX = abs(totalX)
-                                val absY = abs(totalY)
-                                when {
-                                    absY > touchSlop && absY > absX -> break
-                                    absX > touchSlop && absX > absY * 1.15f -> {
-                                        horizontalDragStarted = true
-                                        change.consume()
-                                    }
-                                }
-                            } else {
-                                change.consume()
-                            }
-
-                            if (!change.pressed) break
-                        }
-
-                        if (horizontalDragStarted && abs(totalX) >= edgeSwipeThresholdPx) {
-                            val next = if (totalX < 0f) {
-                                selectedIndex + 1
-                            } else {
-                                selectedIndex - 1
-                            }
-                            if (next in NavigationTab.entries.indices && next != selectedIndex) {
-                                selectNavigationTab(next)
-                            }
-                        }
-                    }
-                }
+                .then(tabGestures)
                 .graphicsLayer { alpha = pageOpacity.value },
         ) {
             when (NavigationTab.entries[selectedIndex]) {
