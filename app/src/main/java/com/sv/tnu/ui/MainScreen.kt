@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -160,6 +161,24 @@ fun MainScreen(
         showGrades = false
     }
 
+    var showCalendarExport by remember { mutableStateOf(false) }
+    if (showCalendarExport) CalendarExportDialog(timetableViewModel) { showCalendarExport = false }
+
+    // Detail screens own their refresh/back actions until navigation settles.
+    val sharedHeader = !showGrades && !showQuiz
+    val tabHeader: @Composable (Boolean) -> Unit = { isHome ->
+        if (sharedHeader) {
+            AppHeaderRow {}
+        } else {
+            StudentHeader(
+                viewModel = timetableViewModel,
+                showHomeIcon = isHome,
+                onBack = { selectNavigationTab(home) },
+                onHomeInfo = { showCalendarExport = true },
+            )
+        }
+    }
+
     // Reserve space at the end of scrollable content, never outside its viewport.
     val tabContentPadding = PaddingValues(bottom = 104.dp)
     Box(modifier = Modifier.fillMaxSize()) {
@@ -184,6 +203,7 @@ fun MainScreen(
                     key(firstLoginRenderEpoch) {
                         TimetableScreen(
                             viewModel = timetableViewModel,
+                            topBar = { tabHeader(true) },
                             contentPadding = tabContentPadding,
                         )
                     }
@@ -212,8 +232,7 @@ fun MainScreen(
                         )
                     } else {
                         MoreScreen(
-                            headerViewModel = timetableViewModel,
-                            onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
+                            topBar = { AppHeaderRow {} },
                             onOpenGrades = { showGrades = true },
                             onOpenQuiz = { showQuiz = true },
                             contentPadding = tabContentPadding,
@@ -228,11 +247,23 @@ fun MainScreen(
                         appUpdateViewModel = appUpdateViewModel,
                         onLogout = onLogout,
                         active = selectedIndex == page,
-                        onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
+                        topBar = { tabHeader(false) },
                         contentPadding = tabContentPadding,
                     )
                 }
             }
+        }
+
+        if (sharedHeader) {
+            StudentHeader(
+                viewModel = timetableViewModel,
+                showHomeIcon = pager.currentPage == home,
+                onBack = { selectNavigationTab(home) },
+                onHomeInfo = { showCalendarExport = true },
+                backEnabled = !pager.isScrollInProgress,
+                // currentPage switches at the midpoint, where the old icon disappears.
+                iconVisibility = { 1f - 2f * abs(pager.currentPageOffsetFraction) },
+            )
         }
 
         // Floating Liquid Glass Navigation Bar
@@ -305,21 +336,14 @@ private fun MainDialogs(timetable: TimetableViewModel, update: AppUpdateViewMode
  */
 @Composable
 private fun MoreScreen(
-    headerViewModel: TimetableViewModel,
-    onBack: () -> Unit = {},
+    topBar: @Composable () -> Unit,
     onOpenGrades: () -> Unit,
     onOpenQuiz: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
     Scaffold(
-        topBar = {
-            StudentHeader(
-                viewModel = headerViewModel,
-                showHomeIcon = false,
-                onBack = onBack,
-            )
-        },
+        topBar = topBar,
         containerColor = Color.Transparent,
     ) { padding ->
         Column(

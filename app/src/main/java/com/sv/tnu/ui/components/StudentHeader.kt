@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
@@ -64,6 +61,7 @@ internal fun StudentHeader(
     refreshingOverride: Boolean? = null,
     onRefresh: () -> Unit = { viewModel.refresh() },
     backEnabled: Boolean = true,
+    iconVisibility: () -> Float = { 1f },
 ) {
     val isDark = LocalGlassConfig.current.dark
     val avatarPath by viewModel.avatarPath.collectAsStateWithLifecycle()
@@ -137,21 +135,18 @@ internal fun StudentHeader(
                 enabled = backEnabled,
                 onClick = { if (showHomeIcon) onHomeInfo() else onBack() },
             ) {
-                if (showHomeIcon) {
-                    Icon(
-                        imageVector = Icons.Default.EventAvailable,
-                        contentDescription = "Xuất lịch",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Quay lại",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (showHomeIcon) Icons.Default.EventAvailable
+                        else Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = if (showHomeIcon) "Xuất lịch" else "Quay lại",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp).graphicsLayer {
+                        val visible = iconVisibility().coerceIn(0f, 1f)
+                        alpha = visible
+                        scaleX = 0.85f + 0.15f * visible
+                        scaleY = scaleX
+                    },
+                )
             }
         }
     }
@@ -208,9 +203,9 @@ private fun SemesterMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             // Align the labels with the header text while keeping the menu close to its anchor.
-            offset = DpOffset(x = (-16).dp, y = 2.dp),
-            modifier = Modifier.width(176.dp).heightIn(max = 304.dp),
-            shape = RoundedCornerShape(18.dp),
+            offset = DpOffset(x = (-12).dp, y = 2.dp),
+            modifier = Modifier.width(148.dp).heightIn(max = 304.dp),
+            shape = RoundedCornerShape(16.dp),
             containerColor = if (isDark) colors.surfaceContainerHigh else Color.White.copy(alpha = 0.97f),
             tonalElevation = 0.dp,
             shadowElevation = 4.dp,
@@ -221,7 +216,7 @@ private fun SemesterMenu(
             }
             if (available.isNotEmpty()) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     color = colors.outlineVariant.copy(alpha = 0.45f),
                 )
             }
@@ -244,41 +239,20 @@ private fun SemesterOption(label: String, checked: Boolean, onClick: () -> Unit)
         animationSpec = tween(140),
         label = "semesterOptionTint",
     )
-    val progress = animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = tween(140),
-        label = "semesterCheck",
-    )
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .fadeClickable(onClick = onClick)
             .semantics { selected = checked }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = tint,
-            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-        )
-        Icon(
-            imageVector = Icons.Default.Check,
-            contentDescription = null,
-            tint = colors.onPrimary,
-            modifier = Modifier
-                .size(18.dp)
-                .graphicsLayer {
-                    alpha = progress.value
-                    scaleX = 0.75f + 0.25f * progress.value
-                    scaleY = scaleX
-                }
-                .background(colors.primary, CircleShape)
-                .padding(2.dp),
+            fontWeight = FontWeight.Normal,
         )
     }
 }

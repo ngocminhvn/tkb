@@ -2,8 +2,6 @@
 
 package com.sv.tnu.ui
 
-import com.sv.tnu.ui.components.StudentHeader
-import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.AppHeaderIconButton
 import com.sv.tnu.ui.components.AppHeaderCircle
 
@@ -722,8 +720,7 @@ private data class TimetableListRow(
 fun TimetableScreen(
     viewModel: TimetableViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    showHomeIcon: Boolean = true,
-    backButtonScale: Float = 1f,
+    topBar: @Composable () -> Unit,
 ) {
     val weeks by viewModel.weeks.collectAsStateWithLifecycle()
     val timeline by viewModel.timeline.collectAsStateWithLifecycle()
@@ -733,8 +730,6 @@ fun TimetableScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val returnToTodayRequest by viewModel.returnToTodayRequest.collectAsStateWithLifecycle()
     var noteLesson by remember { mutableStateOf<LessonEntity?>(null) }
-    var showCalendarExport by remember { mutableStateOf(false) }
-    if (showCalendarExport) CalendarExportDialog(viewModel) { showCalendarExport = false }
 
     // The visible timeline starts at today and never exposes past lessons.
     // Re-evaluate the local date after midnight without background polling.
@@ -944,15 +939,7 @@ fun TimetableScreen(
 
     val isDark = LocalGlassConfig.current.dark
     Scaffold(
-        topBar = {
-            StudentHeader(
-                viewModel = viewModel,
-                showHomeIcon = showHomeIcon,
-                backButtonScale = backButtonScale,
-                onBack = {},
-                onHomeInfo = { showCalendarExport = true },
-            )
-        },
+        topBar = topBar,
         containerColor = Color.Transparent,
     ) { padding ->
         Column(
