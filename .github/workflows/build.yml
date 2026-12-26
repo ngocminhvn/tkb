@@ -31,7 +31,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      TKB_CHANNEL: ${{ ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.event.before == '85dbc472d7f27295003bd24639e2a0191e868dd9' && github.run_number == 462)) && 'release' || 'dev' }}
+      TKB_CHANNEL: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'release' || 'dev' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

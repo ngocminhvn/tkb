@@ -177,6 +177,7 @@ gradle assembleRelease   # Gradle 9.4.1, cùng phiên bản CI
 - Khi sửa Rust / binary `TKB1` / ABI: chạy `cargo clippy`, Android build và kiểm tra native trên thiết bị/emulator nếu có.
 - Khi sửa Release/update: đối chiếu APK signing, checksum và update metadata; không thay khóa ký.
 - `build.yml` chạy tay hoặc marker CI đã cấu hình; push docs/source thông thường không build. Checkbox Release chọn kênh Release, mặc định Dev. Giữ URL Release cũ, Dev nằm dưới `dev/`; không xóa kênh kia khi deploy Pages. Auto-check chỉ Release, tối đa một lần mỗi 24 giờ theo lần thử. Chạm/giữ thông tin phiên bản lần lượt kiểm tra Release/Dev. Không coi commit tài liệu là bản release đã xác minh.
+- Trước khi build Release, ghi nội dung ngắn bằng tiếng Việt vào `CHANGELOG.md` dưới tiêu đề `## 1.0.<số lượt chạy>R`. Script phát hành lấy đúng mục theo versionName cho hộp thoại cập nhật. Nếu thiếu mục hoặc build Dev, script dùng tiêu đề commit.
 
 ## 5. Format kết quả bắt buộc khi AI sửa code
 
