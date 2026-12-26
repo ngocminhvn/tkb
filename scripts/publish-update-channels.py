@@ -79,6 +79,16 @@ def verify(folder, data, expected_cert):
         raise ValueError("Signing certificate mismatch")
 
 
+def changelog(channel, version):
+    if channel == "release":
+        notes = Path("CHANGELOG.md").read_text(encoding="utf-8")
+        for section in notes.split("\n## ")[1:]:
+            title, _, body = section.partition("\n")
+            if title.strip() == version and body.strip():
+                return body.strip()
+    return subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
+
+
 def main():
     channel = os.environ["TKB_CHANNEL"]
     if channel not in CHANNELS:
@@ -117,7 +127,7 @@ def main():
         "packageSha256": digest(folder / FILES[1]),
         "sizeBytes": (folder / FILES[0]).stat().st_size,
         "packageSizeBytes": (folder / FILES[1]).stat().st_size,
-        "changelog": subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip(),
+        "changelog": changelog(channel, version),
         "commit": os.environ["GITHUB_SHA"],
         "publishedAt": datetime.now(timezone.utc).isoformat(),
     }
