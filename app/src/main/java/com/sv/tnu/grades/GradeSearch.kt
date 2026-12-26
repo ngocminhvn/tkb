@@ -15,7 +15,7 @@ private fun searchText(value: String): String =
 internal class GradeSearch(semesters: List<GradeSemester>) {
     class Row(val semester: GradeSemester, val course: GradeCourse, position: Int) {
         val key = "grade_${semester.hocKy}_${position}_${course.maMon}_${course.nhomTo}"
-        val text = searchText(course.tenMon) + " " + searchText(course.maMon).replace(" ", "")
+        val name = searchText(course.tenMon)
     }
 
     val newestFirst = semesters.sortedByDescending { it.hocKy }
@@ -28,7 +28,7 @@ internal class GradeSearch(semesters: List<GradeSemester>) {
         val normalized = searchText(query)
         if (normalized.isEmpty()) return emptyList()
         val terms = normalized.split(' ')
-        val matches = rows.filter { row -> terms.all { term -> row.text.contains(term) } }
+        val matches = rows.filter { row -> terms.all { term -> row.name.contains(term) } }
         if (selected == null) return matches
         val (current, others) = matches.partition { it.semester.hocKy == selected }
         return current + others

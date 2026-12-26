@@ -271,8 +271,7 @@ fun SettingsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(bottom = 16.dp),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(modifier = Modifier.height(4.dp))

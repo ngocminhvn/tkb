@@ -1000,7 +1000,7 @@ fun TimetableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(bottom = contentPadding.calculateBottomPadding() + 24.dp),
+                        .padding(bottom = contentPadding.calculateBottomPadding() + 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     LoadingIndicator(modifier = Modifier.size(36.dp), color = MaterialTheme.colorScheme.primary)
@@ -1010,7 +1010,7 @@ fun TimetableScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(bottom = contentPadding.calculateBottomPadding() + 24.dp),
+                        .padding(bottom = contentPadding.calculateBottomPadding() + 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1033,7 +1033,7 @@ fun TimetableScreen(
                         // The timeline continues across week boundaries without a pager.
                         contentPadding = PaddingValues(
                             top = 4.dp,
-                            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                            bottom = contentPadding.calculateBottomPadding(),
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

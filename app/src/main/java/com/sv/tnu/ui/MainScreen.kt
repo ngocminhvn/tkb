@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -274,6 +276,8 @@ fun MainScreen(
             }
     }
 
+    // Reserve space at the end of scrollable content, never outside its viewport.
+    val tabContentPadding = PaddingValues(bottom = 104.dp)
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -289,7 +293,7 @@ fun MainScreen(
                 key(firstLoginRenderEpoch) {
                     TimetableScreen(
                         viewModel = timetableViewModel,
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = tabContentPadding,
                         showHomeIcon = headerShowsHomeIcon,
                         backButtonScale = backButtonScale.value,
                     )
@@ -311,7 +315,7 @@ fun MainScreen(
                         onBack = { showGrades = false },
                         showHomeIcon = headerShowsHomeIcon,
                         backButtonScale = backButtonScale.value,
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = tabContentPadding,
                     )
                 } else if (showQuiz) {
                     QuizScreen(
@@ -319,7 +323,7 @@ fun MainScreen(
                         headerViewModel = timetableViewModel,
                         showHomeIcon = headerShowsHomeIcon,
                         backButtonScale = backButtonScale.value,
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = tabContentPadding,
                     )
                 } else {
                     MoreScreen(
@@ -329,7 +333,7 @@ fun MainScreen(
                         onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
                         onOpenGrades = { showGrades = true },
                         onOpenQuiz = { showQuiz = true },
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = tabContentPadding,
                     )
                 }
             }
@@ -343,7 +347,7 @@ fun MainScreen(
                     onBack = { selectNavigationTab(NavigationTab.TIMETABLE.ordinal) },
                     showHomeIcon = headerShowsHomeIcon,
                     backButtonScale = backButtonScale.value,
-                    contentPadding = PaddingValues(bottom = 88.dp),
+                    contentPadding = tabContentPadding,
                 )
             }
             }
@@ -443,8 +447,10 @@ private fun MoreScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(

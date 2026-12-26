@@ -520,7 +520,7 @@ fun QuizScreen(
         },
         containerColor = Color.Transparent,
     ) { scaffoldPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(scaffoldPadding).padding(contentPadding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(scaffoldPadding)) {
             if (error != null) {
                 Text(
                     error.orEmpty(),
@@ -534,7 +534,8 @@ fun QuizScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .padding(contentPadding),
                     ) {
                         // 1. Hàng 2 thẻ: Import đề & chọn bộ đề để làm lại câu sai
                         Row(
@@ -840,8 +841,6 @@ fun QuizScreen(
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(100.dp))
                     }
                 }
                 QuizPage.PREVIEW -> {
@@ -967,7 +966,7 @@ fun QuizScreen(
                             }
                             LazyColumn(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = contentPadding.calculateBottomPadding()),
                             ) {
                                 items(visibleQuestions, key = { it.index }) { entry ->
                                     val index = entry.index
@@ -1073,7 +1072,8 @@ fun QuizScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 16.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .padding(contentPadding),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1218,8 +1218,6 @@ fun QuizScreen(
                                     )
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(120.dp))
                         }
                     }
                 }

@@ -206,8 +206,7 @@ fun GradesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(contentPadding),
+                .padding(padding),
         ) {
             when (val state = uiState) {
                 is GradeUiState.Loading -> {
@@ -221,11 +220,11 @@ fun GradesScreen(
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = contentPadding,
                         )
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().padding(contentPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -252,13 +251,15 @@ fun GradesScreen(
                             onUpdateSearch = viewModel::updateSearchQuery,
                             canExport = canExport,
                             onExport = onExport,
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = contentPadding,
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 24.dp),
+                                .padding(horizontal = 24.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(contentPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Card(
@@ -314,7 +315,7 @@ fun GradesScreen(
                         onUpdateSearch = viewModel::updateSearchQuery,
                         canExport = canExport,
                         onExport = onExport,
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = contentPadding,
                     )
                 }
 
@@ -396,7 +397,7 @@ private fun GradeContent(
             start = 16.dp,
             end = 16.dp,
             top = 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            bottom = contentPadding.calculateBottomPadding(),
         ),
     ) {
         // Thông báo bản lưu offline
@@ -461,7 +462,7 @@ private fun GradeContent(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            "Tìm môn ở mọi kỳ",
+                            "Tìm tên môn ở mọi kỳ",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
