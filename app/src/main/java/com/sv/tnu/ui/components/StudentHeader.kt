@@ -165,7 +165,10 @@ private fun SemesterMenu(
     isDark: Boolean,
     onSelectionChange: (Set<Int>) -> Unit,
 ) {
-    // Both the label and the checkmarks use the normalized selection from the view model.
+    // An empty saved filter means every available term, not zero checked rows.
+    val allTerms = remember(available) { available.toSet() }
+    val allChecked = selected.isEmpty() || (allTerms.isNotEmpty() && selected.containsAll(allTerms))
+    val checkedTerms = if (allChecked) allTerms else selected
     var expanded by remember(available, enabled) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val arrowAngle by animateFloatAsState(
@@ -186,10 +189,10 @@ private fun SemesterMenu(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (selected.isEmpty()) "Học kỳ: Tất cả"
-                    else "Học kỳ: ${selected.sorted().joinToString(", ")}",
+                text = if (allChecked) "Học kỳ: Tất cả"
+                    else "Học kỳ: ${checkedTerms.sorted().joinToString("+")}",
                 modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall,
                 color = tint,
@@ -213,7 +216,7 @@ private fun SemesterMenu(
             shadowElevation = 4.dp,
             border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
         ) {
-            SemesterOption("Tất cả", selected.isEmpty()) {
+            SemesterOption("Tất cả", allChecked) {
                 onSelectionChange(emptySet())
             }
             if (available.isNotEmpty()) {
@@ -223,8 +226,10 @@ private fun SemesterMenu(
                 )
             }
             available.forEach { term ->
-                SemesterOption("Học kỳ $term", term in selected) {
-                    onSelectionChange(if (term in selected) selected - term else selected + term)
+                SemesterOption("Học kỳ $term", term in checkedTerms) {
+                    val next = if (term in checkedTerms) checkedTerms - term else checkedTerms + term
+                    // Keep the final check instead of accidentally selecting every term.
+                    if (next.isNotEmpty()) onSelectionChange(next)
                 }
             }
         }
