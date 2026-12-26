@@ -269,9 +269,10 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(contentPadding)
                 .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(contentPadding)
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -467,9 +468,6 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-
-            // Khoảng đệm đáy để nội dung cuộn mượt mà trên thanh navigation bar
-            Spacer(modifier = Modifier.height(20.dp))
         }
 
         // Hộp thoại xác nhận đăng xuất tài khoản
