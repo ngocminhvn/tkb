@@ -377,12 +377,40 @@ class TimetableViewModel(
     private val _examSyncError = MutableStateFlow<String?>(null)
     val examSyncError: StateFlow<String?> = _examSyncError.asStateFlow()
 
+    private val _studentInfo = MutableStateFlow<com.sv.tnu.schools.StudentInfo?>(null)
+    val studentInfo = _studentInfo.asStateFlow()
+    private val _loadingInfo = MutableStateFlow(false)
+    val loadingInfo = _loadingInfo.asStateFlow()
+    private val _infoFailed = MutableStateFlow(false)
+    val infoFailed = _infoFailed.asStateFlow()
+    private val cachedInfoJob = viewModelScope.launch {
+        _studentInfo.value = repository.cachedStudentInfo()
+    }
+    private var infoJob: Job? = null
+
+    fun loadStudentInfo(force: Boolean = false) {
+        if (infoJob?.isActive == true || (!force && infoJob != null)) return
+        infoJob = viewModelScope.launch {
+            _loadingInfo.value = true
+            _infoFailed.value = false
+            try {
+                cachedInfoJob.join()
+                val updated = repository.refreshStudentInfo()
+                if (updated != null) _studentInfo.value = updated else _infoFailed.value = true
+            } finally {
+                _loadingInfo.value = false
+            }
+        }
+    }
+
     private var syncJob: kotlinx.coroutines.Job? = null
     private var manualSyncQueued = false
     private var lessonRetryTerms: Pair<Long, Set<Int>>? = null
     private var examRetryTypes: Pair<Long, Map<Int, Set<Boolean>>>? = null
 
     fun cancelSyncOnLogout() {
+        cachedInfoJob.cancel()
+        infoJob?.cancel()
         syncJob?.cancel()
     }
 

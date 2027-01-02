@@ -23,7 +23,36 @@ data class SchoolSessionTokens(
 
 data class ExamSyncResult(val changed: Boolean, val issue: String?, val failedTypes: Set<Boolean>)
 
+class StudentInfo(
+    val id: String,
+    val name: String,
+    val birthDate: String,
+    val gender: String,
+    val status: String,
+    val phone: String,
+    val identityNumber: String,
+    val ethnicity: String,
+    val religion: String,
+    val birthPlace: String,
+    val nationality: String,
+    val email: String,
+    val secondEmail: String,
+    val address: String,
+    val className: String,
+    val major: String,
+    val specialization: String,
+    val faculty: String,
+    val program: String,
+    val academicYears: String,
+    val advisorId: String,
+    val advisorName: String,
+    val advisorEmail: String,
+    val advisorPhone: String,
+)
+
 interface SchoolRepository {
+    suspend fun cachedStudentInfo(): StudentInfo?
+    suspend fun refreshStudentInfo(): StudentInfo?
     val schoolName: String
     val avatarPath: StateFlow<String?>
     val studentName: StateFlow<String?>

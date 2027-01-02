@@ -5,6 +5,8 @@ import com.sv.tnu.data.AuthStore
 import com.sv.tnu.rust.RustGradeCore
 import com.sv.tnu.schools.tnut.TnutApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -16,15 +18,11 @@ class GradeRepository(
     private val api: TnutApi,
 ) {
     companion object {
-        @Volatile
-        private var memoryCache: GradeTranscript? = null
-
-        @Volatile
-        private var memoryCacheUser: String? = null
+        private val cache = MutableStateFlow<Pair<String, GradeTranscript>?>(null)
+        val cachedTranscript = cache.asStateFlow()
 
         fun clearMemoryCache() {
-            memoryCache = null
-            memoryCacheUser = null
+            cache.value = null
         }
     }
 
@@ -39,16 +37,13 @@ class GradeRepository(
 
     suspend fun loadCachedTranscript(): GradeTranscript? = withContext(Dispatchers.IO) {
         val user = authStore.username?.takeIf { it.isNotBlank() } ?: "default"
-        if (memoryCacheUser == user && memoryCache != null) {
-            return@withContext memoryCache
-        }
+        cache.value?.takeIf { it.first == user }?.let { return@withContext it.second }
         val file = cacheFile()
         if (!file.exists()) return@withContext null
         try {
             val bytes = RustGradeCore.loadCachedGrades(file.absolutePath) ?: return@withContext null
             val parsed = RustGradeCore.decodeGrades(bytes)
-            memoryCache = parsed
-            memoryCacheUser = user
+            if (authStore.username == user) cache.compareAndSet(null, user to parsed)
             parsed
         } catch (_: Exception) {
             null
@@ -82,8 +77,7 @@ class GradeRepository(
                 RustGradeCore.saveCachedGrades(file.absolutePath, wireBytes)
             } catch (_: Exception) {}
 
-            memoryCache = transcript
-            memoryCacheUser = user
+            if (authStore.username == user) cache.value = user to transcript
 
             Result.success(transcript)
         } catch (e: Exception) {

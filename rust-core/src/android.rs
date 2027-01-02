@@ -1044,6 +1044,18 @@ pub extern "system" fn Java_com_sv_tnu_rust_RustScheduleCore_localYmdNative(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_sv_tnu_rust_RustPortalCore_mapStudentInfoNative(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    source: JByteArray<'_>,
+) -> jbyteArray {
+    let Ok(bytes) = env.convert_byte_array(&source) else {
+        return std::ptr::null_mut();
+    };
+    into_byte_array(&mut env, crate::portal::map_student_info_wire(&bytes))
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_sv_tnu_rust_RustPortalCore_mapAvatarNative(
     mut env: JNIEnv<'_>,
     _this: JObject<'_>,

@@ -199,7 +199,7 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 
 ## 7. Ôn tập trắc nghiệm (mô-đun độc lập)
 
-- Tab Thêm `ui/MainScreen.kt` mở màn `ui/QuizScreen.kt`; khi thoát không làm mới/recreate `TimetableViewModel`.
+- Cài đặt → Công cụ `ui/MainScreen.kt` mở màn `ui/QuizScreen.kt`; khi thoát không làm mới/recreate `TimetableViewModel`.
 - `quiz/QuizImporter.kt` đọc tệp qua Android Storage Access Framework, chuyển trực tiếp bytes thô cho Rust đối với toàn bộ định dạng DOCX/PDF/TXT/JSON mà không qua thư viện trung gian Java.
 - Parser câu hỏi và SQLite thuần Rust: `rust-core/src/quiz.rs` đảm nhiệm trích xuất văn bản PDF bằng `pdf-extract` (hỗ trợ đầy đủ Adobe CMap/CID/font matrix và tiếng Việt có dấu), giải nén DOCX ZIP, lọc chữ đỏ, phân tách lựa chọn, định dạng nhị phân `TKB1Q`/`TKB1D`, và CRUD cơ sở dữ liệu `quiz.db` qua `rusqlite`.
 - JNI bridge: `rust/RustQuizCore.kt` và các entry JNI trong `rust-core/src/android.rs`. Được bảo vệ bởi R8 `-keep class com.sv.tnu.rust.RustQuizCore { *; }`.
@@ -215,7 +215,9 @@ Không tạo PR, chạy release thủ công, xóa workflow, đổi application I
 - Rust `quiz.rs` chấp nhận `a.` đứng riêng rồi các dòng code, `a` đơn lẻ, câu thiếu dấu sau chỉ số, câu `491.` không có tiền tố Câu, và lựa chọn B trước A. Giữ nguyên ngắt dòng code C++; không được loại bỏ câu chỉ vì nhãn nằm trên đoạn khác.
 - Hồi quy bằng tài liệu Tin học kỹ thuật có 500 câu và định dạng kết hợp: kiểm tra 500 câu, 4 lựa chọn mỗi câu, 2 câu thiếu đáp án màu đỏ và 2 câu nhiều lựa chọn màu đỏ theo nguồn; không commit tài liệu riêng của người dùng vào repo.
 
-- Điều hướng trong `MainScreen.kt` dùng HorizontalPager giữa Thêm, Thời khóa biểu và Cài đặt. Vuốt ngang trên nội dung chuyển tối đa một trang, không chiếm hai cạnh Android Back. Tắt vuốt khi mở Xem điểm, Ôn tập hoặc bàn phím. Giữ thanh Liquid Glass ngoài pager và giữ cuộn dọc, vuốt lịch tháng. Ba tab chính dùng chung StudentHeader ngoài pager. Chỉ biểu tượng xuất lịch hoặc quay lại co và mờ theo tiến độ vuốt.
+- `ui/StudentInfoScreen.kt` đọc hồ sơ từ TimetableViewModel, TnutRepository và Rust TKB1I (dkmh/w-locsinhvieninfo). Chỉ lưu hồ sơ đúng MSSV vào AuthStore mã hóa. GPA và tín chỉ theo dõi GradeRepository.cachedTranscript dùng chung ngoài pager.
+
+- Điều hướng trong `MainScreen.kt` dùng HorizontalPager giữa Thông tin, Thời khóa biểu và Cài đặt. Vuốt ngang trên nội dung chuyển tối đa một trang, không chiếm hai cạnh Android Back. Tắt vuốt khi mở Xem điểm, Ôn tập hoặc bàn phím. Giữ thanh Liquid Glass ngoài pager và giữ cuộn dọc, vuốt lịch tháng. Ba tab chính dùng chung StudentHeader ngoài pager. Chỉ biểu tượng xuất lịch hoặc quay lại co và mờ theo tiến độ vuốt.
 
 - Các hàng Tiện ích/Cài đặt dùng card riêng, bố cục một dòng và `heightIn(min = 56.dp)`; giữ thông tin bên phải và tránh cắt mất nội dung.
 

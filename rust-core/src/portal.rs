@@ -633,6 +633,55 @@ struct StudentImage {
     image: Option<String>,
 }
 
+/// Only persist fields displayed on the TNUT student home page.
+pub fn map_student_info_wire(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    if bytes.len() > MAX_WIRE_PAYLOAD {
+        return Err("Student profile too large".into());
+    }
+    let response: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| "Invalid student profile")?;
+    let data = &response["data"];
+    if response["code"] != 200 || data["ma_sv"].as_str().unwrap_or("").trim().is_empty()
+        || data["ten_day_du"].as_str().unwrap_or("").trim().is_empty()
+    {
+        return Err("Incomplete student profile".into());
+    }
+    let mut out = binary_header(b'I');
+    for key in [
+        "ma_sv",
+        "ten_day_du",
+        "ngay_sinh",
+        "gioi_tinh",
+        "hien_dien_sv",
+        "dien_thoai",
+        "so_cmnd",
+        "dan_toc",
+        "ton_giao",
+        "noi_sinh",
+        "quoc_tich",
+        "email",
+        "email2",
+        "ho_khau_thuong_tru_gd",
+        "lop",
+        "nganh",
+        "chuyen_nganh",
+        "khoa",
+        "bac_he_dao_tao",
+        "nien_khoa",
+        "ma_cvht",
+        "ho_ten_cvht",
+        "email_cvht",
+        "dien_thoai_cvht",
+    ] {
+        let mut value = data[key].as_str().unwrap_or("").trim();
+        if key == "so_cmnd" && value.is_empty() {
+            value = data["so_cccd"].as_str().unwrap_or("").trim();
+        }
+        binary_str(&mut out, value)?;
+    }
+    Ok(out)
+}
+
 pub fn map_avatar_wire(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() > MAX_WIRE_PAYLOAD {
         return Err("TNUT avatar payload exceeds the 8 MiB limit".into());

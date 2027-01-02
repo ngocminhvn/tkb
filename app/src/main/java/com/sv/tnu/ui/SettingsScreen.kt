@@ -2,8 +2,6 @@
 
 package com.sv.tnu.ui
 
-import com.sv.tnu.ui.components.AppHeaderIconButton
-import com.sv.tnu.ui.components.AppSummaryCard
 
 import com.sv.tnu.ui.components.AppDialogDefaults
 import com.sv.tnu.ui.components.AppDialogTitle
@@ -23,7 +21,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DateRange
@@ -53,6 +49,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
@@ -61,7 +59,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -70,7 +67,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -99,10 +95,6 @@ import com.sv.tnu.data.AuthStore
 import com.sv.tnu.notifications.ScheduleReminders
 import com.sv.tnu.rust.RustScheduleCore
 import com.sv.tnu.schools.SchoolRepository
-import com.sv.tnu.schools.SchoolIds
-import com.sv.tnu.grades.GradeOverview
-import com.sv.tnu.grades.GradeRepository
-import com.sv.tnu.schools.tnut.TnutApiClient
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -115,17 +107,16 @@ fun SettingsScreen(
     timetableViewModel: TimetableViewModel,
     appUpdateViewModel: com.sv.tnu.update.AppUpdateViewModel,
     onLogout: () -> Unit,
+    onOpenGrades: () -> Unit,
+    onOpenQuiz: () -> Unit,
     active: Boolean = true,
     topBar: @Composable () -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val isTnutStudent = authStore.isLoggedIn && authStore.schoolId == SchoolIds.TNUT &&
-        !authStore.username.isNullOrBlank()
     val refreshing by timetableViewModel.refreshing.collectAsState()
     val lastSyncTime by timetableViewModel.lastSyncTime.collectAsState()
     val avatarPath by repository.avatarPath.collectAsState()
     val selectedSemesters by timetableViewModel.selectedSemesters.collectAsState()
-    val currentSemester by timetableViewModel.currentSemester.collectAsState()
     val examCount by timetableViewModel.examCount.collectAsState()
     val showExamsOnHome by timetableViewModel.showExamsOnHome.collectAsState()
     val isDarkMode by authStore.isDarkModeFlow.collectAsState()
@@ -136,14 +127,6 @@ fun SettingsScreen(
     var editingReminderTomorrow by remember { mutableStateOf<Boolean?>(null) }
 
     val context = LocalContext.current
-    val gradeAccount = authStore.username
-    var gradeOverview by remember(gradeAccount, isTnutStudent) { mutableStateOf<GradeOverview?>(null) }
-    LaunchedEffect(active, gradeAccount, isTnutStudent) {
-        if (active && isTnutStudent) {
-            val gradeRepository = GradeRepository(context, authStore, TnutApiClient.create(authStore))
-            gradeOverview = gradeRepository.loadCachedTranscript()?.overview
-        }
-    }
     var remindToday by remember { mutableStateOf(authStore.remindToday) }
     var remindTomorrow by remember { mutableStateOf(authStore.remindTomorrow) }
     var todayMinutes by remember { mutableStateOf(authStore.todayReminderMinutes) }
@@ -267,61 +250,15 @@ fun SettingsScreen(
         ) {
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Academic overview uses the existing portal grade cache without fetching grades.
-            AppSummaryCard(isDark = isDark, padding = 18.dp) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Tổng quan học tập",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = currentSemester.takeIf { it > 0 }?.toString() ?: "—",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        StatItem(
-                            modifier = Modifier.weight(1f),
-                            label = "GPA tích lũy",
-                            value = gradeOverview?.dtbTichLuy4?.takeIf { it.isNotBlank() && it != "-" && it != "--" } ?: "—",
-                        )
-                        StatItem(
-                            modifier = Modifier.weight(1f),
-                            label = "Tín chỉ đạt",
-                            value = gradeOverview?.soTinChiTichLuy?.takeIf { it.isNotBlank() && it != "-" && it != "--" } ?: "—",
-                        )
-                        StatItem(
-                            modifier = Modifier.weight(1f),
-                            label = "Lịch thi",
-                            value = "${examCount.scheduled} buổi",
-                        )
-                    }
-                }
+            SettingsSectionTitle("Công cụ")
+            CompactSettingRow(Icons.Default.School, "Xem điểm", onClick = onOpenGrades) {
+                SettingsChevron()
+            }
+            CompactSettingRow(Icons.Default.AutoStories, "Ôn tập", onClick = onOpenQuiz) {
+                SettingsChevron()
             }
 
-            // Utilities section
-            Text(
-                text = "Tiện ích & Cài đặt",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-            )
-
+            SettingsSectionTitle("Cài đặt")
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CompactSettingRow(
                     icon = Icons.Default.DateRange,
@@ -688,44 +625,17 @@ private fun CompactSettingRow(
 }
 
 @Composable
-private fun StatItem(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-) {
-    val isDark = com.sv.tnu.ui.glass.LocalGlassConfig.current.dark
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isDark) Color(0xFF1F2B3B).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.75f))
-            .border(
-                1.dp,
-                if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF60A5FA).copy(alpha = 0.20f),
-                RoundedCornerShape(14.dp),
-            )
-            .padding(vertical = 10.dp, horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                maxLines = 1,
-                softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-    }
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+    )
+}
+
+@Composable
+private fun SettingsChevron() {
+    Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, contentDescription = null,
+        modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }

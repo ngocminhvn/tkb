@@ -35,6 +35,9 @@ interface TnutApi {
         @Body body: RequestBody,
     ): ResponseBody
 
+    @POST("dkmh/w-locsinhvieninfo")
+    suspend fun studentInfo(@Body body: RequestBody): ResponseBody
+
     @POST("sms/w-locthongtinimagesinhvien")
     suspend fun avatar(
         @retrofit2.http.Query("MaSV") maSv: String,

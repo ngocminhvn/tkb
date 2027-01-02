@@ -9,7 +9,7 @@ Release dành cho sử dụng thường ngày; Dev dành cho thử nghiệm (ch�
 - Lấy dữ liệu theo phiên đăng nhập **trực tiếp** từ [portal.tnut.edu.vn](https://portal.tnut.edu.vn), không qua API/máy chủ trung gian do dự án vận hành.
 - TKB tự lấy danh sách học kỳ TNUT, ưu tiên kỳ hiện tại và bỏ qua những kỳ có ngày kết thúc đã xác minh. Mặc định hiển thị tất cả học kỳ. Chạm dòng Học kỳ để mở menu và chọn một hoặc nhiều kỳ. Chữ màu chủ đề đánh dấu các kỳ đang chọn. Lịch hiển thị thay đổi ngay, phạm vi đồng bộ giữ nguyên. Lịch rỗng hợp lệ không cảnh báo hoặc xóa cache. Timeline vẫn bắt đầu từ hôm nay.
 - Lịch thi chưa công bố (API trả thành công nhưng rỗng) không tạo cảnh báo đồng bộ; giữ nguyên lịch thi đã lưu. Chỉ cảnh báo lỗi mạng, HTTP, dữ liệu hoặc ghi cache thực sự.
-- Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Cài đặt hiển thị tổng quan học tập (GPA hệ 4, tín chỉ đạt tích lũy từ cache bảng điểm, số buổi thi đã lưu và học kỳ hiện tại); không gọi thêm API bảng điểm, hiển thị dấu — nếu chưa có cache.
+- Lưu dữ liệu trong **Rust SQLite** để xem offline; giữ cache cũ khi đồng bộ lỗi. Tab Thông tin hiển thị tổng quan học tập (GPA hệ 4, tín chỉ đạt tích lũy từ cache bảng điểm, số buổi thi đã lưu); không gọi thêm API bảng điểm, hiển thị dấu — nếu chưa có cache.
 - Giao diện **Kotlin + Jetpack Compose (Material 3 Expressive 1.5)**, vuốt ngang trên nội dung hoặc chạm thanh Liquid Glass để chuyển trang, giữ hai cạnh cho Android Back; bỏ vuốt đổi ngày trên timeline, ngày tròn 36dp, các hàng thao tác đồng bộ tối thiểu 88dp và Liquid Glass giữ nguyên; nghiệp vụ lịch, giao thức dữ liệu TNUT và xử lý gói cập nhật chạy bằng **Rust** qua JNI.
 - **Chỉ hỗ trợ Android và TNUT** tại thời điểm tài liệu này được cập nhật. Kiến trúc có interface cho trường khác nhưng chưa bật đổi trường.
 
@@ -19,6 +19,8 @@ Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk *
 
 ## Tính năng hiện có
 
+- Ba tab chính gồm Thông tin, Thời khóa biểu và Cài đặt. Hồ sơ TNUT hiển thị thông tin cá nhân, khóa học và cố vấn. Nhấn làm mới ở tab Thông tin để cập nhật hồ sơ. Dữ liệu hồ sơ lưu trong tùy chọn mã hóa, xóa khi đăng xuất hoặc đổi tài khoản.
+
 - Đăng nhập TNUT, làm mới phiên/token; thông báo rõ khi phiên không còn hợp lệ.
 - Lịch học cuộn dọc từ hôm nay (không mở các ngày cũ); tải thêm ngày theo từng nhóm khi cuộn, chọn ngày/tuần và xem lịch tháng.
 - Xem môn, tiết/giờ, phòng, giảng viên, lớp/nhóm và ghi chú riêng cho buổi học.
@@ -27,8 +29,8 @@ Material 3 Expressive **1.5.0 stable** (Compose BOM **2026.11.01**, compileSdk *
 - Lưu lịch học, lịch thi, ghi chú trên thiết bị, sử dụng lại khi không có mạng.
 - Khi mở app, hiển thị lịch đã lưu trong lúc đồng bộ. Sau lần đăng nhập đầu, lịch học tự tải mỗi ngày từ 06:30 giờ Việt Nam, lịch thi tự tải theo chu kỳ riêng 24 giờ. Khi tự đồng bộ lỗi, app thử lại tối đa ba lần với khoảng chờ 5, 15 và 30 phút khi đang mở hoặc quay lại ứng dụng. Nút đồng bộ tải cả hai loại lịch.
 - Nhắc lịch hôm nay/ngày mai, widget thời khóa biểu và widget Tiết học tiếp theo. Lịch thi sắp tới có đếm ngược theo giờ Việt Nam.
-- Xem điểm học kỳ, điểm tổng kết hệ 10 / hệ 4, điểm chữ, chi tiết điểm thành phần và điểm tích lũy GPA toàn khóa, lưu cache offline tại tab Thêm. GPA tích lũy lấy nguyên bộ số của học kỳ mới nhất có dữ liệu từ portal, kể cả khi đọc cache cũ; thống kê học kỳ có thể mở rộng để xem tích lũy và rèn luyện. Nút tải xuống cạnh ô tìm kiếm lưu toàn bộ bảng điểm thành CSV UTF-8 qua trình chọn nơi lưu của Android.
-- Luyện thi trắc nghiệm offline (import bộ đề DOCX, PDF, TXT, JSON) tại tab Thêm.
+- Xem điểm học kỳ, điểm tổng kết hệ 10 / hệ 4, điểm chữ, chi tiết điểm thành phần và điểm tích lũy GPA toàn khóa, lưu cache offline tại Cài đặt → Công cụ. GPA tích lũy lấy nguyên bộ số của học kỳ mới nhất có dữ liệu từ portal, kể cả khi đọc cache cũ; thống kê học kỳ có thể mở rộng để xem tích lũy và rèn luyện. Nút tải xuống cạnh ô tìm kiếm lưu toàn bộ bảng điểm thành CSV UTF-8 qua trình chọn nơi lưu của Android.
+- Luyện thi trắc nghiệm offline (import bộ đề DOCX, PDF, TXT, JSON) tại Cài đặt → Công cụ.
 - Chế độ giao diện sáng/tối, tự kiểm tra Release tối đa một lần mỗi 24 giờ và kiểm tra Release/Dev thủ công theo yêu cầu.
 
 ## Sơ đồ kiến trúc
@@ -161,7 +163,7 @@ Khi nhờ AI chỉnh repo, đưa yêu cầu cụ thể và yêu cầu đọc [AG
 
 ## Ôn tập trắc nghiệm offline
 
-Từ tab **Thêm → Ôn tập**, người dùng có thể import **DOCX, PDF có lớp văn bản, TXT và JSON**, xem trước/chỉnh đáp án, rồi lưu bộ đề và luyện tập không cần Internet. DOCX nhận trực tiếp các lựa chọn có chữ đỏ (định dạng `w:color` trong run); TXT/PDF nhận đáp án dạng `Đáp án: A, C`; JSON nhận `questions[]`, `options[]` và `answer` / `correct`. PDF scan không có lớp chữ cần OCR và không hỗ trợ trong phiên bản này; PDF có chữ màu đỏ hiện **chỉ trích xuất chữ, chưa nhận được màu**.
+Từ tab **Cài đặt → Công cụ → Ôn tập**, người dùng có thể import **DOCX, PDF có lớp văn bản, TXT và JSON**, xem trước/chỉnh đáp án, rồi lưu bộ đề và luyện tập không cần Internet. DOCX nhận trực tiếp các lựa chọn có chữ đỏ (định dạng `w:color` trong run); TXT/PDF nhận đáp án dạng `Đáp án: A, C`; JSON nhận `questions[]`, `options[]` và `answer` / `correct`. PDF scan không có lớp chữ cần OCR và không hỗ trợ trong phiên bản này; PDF có chữ màu đỏ hiện **chỉ trích xuất chữ, chưa nhận được màu**.
 
 - Các câu thiếu đáp án bắt buộc xác nhận/chọn đáp án trước khi lưu.
 - Bộ đề, câu trả lời gần nhất, điểm số và câu sai lưu trong `quiz.db` qua Rust SQLite. Khi luyện đề, app đọc tối đa 48 câu mỗi trang, nạp trước các trang liền kề và giữ thứ tự câu cùng thứ tự đáp án ổn định trong suốt phiên.

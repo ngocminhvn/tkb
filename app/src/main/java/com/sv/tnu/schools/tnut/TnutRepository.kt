@@ -1,6 +1,9 @@
 package com.sv.tnu.schools.tnut
 
 import android.content.Context
+import android.util.Base64
+import com.sv.tnu.rust.PortalBinaryDecoder
+import com.sv.tnu.schools.StudentInfo
 import android.util.Log
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -123,6 +126,33 @@ class TnutRepository(
                 Result.failure(e)
             }
         }
+
+    private fun decodeStudentInfo(bytes: ByteArray): StudentInfo? {
+        val account = RustPortalCore.normalizeUsername(authStore.username.orEmpty())
+        return PortalBinaryDecoder.decodeStudentInfo(bytes).takeIf {
+            account.isNotBlank() && it.id.equals(account, ignoreCase = true)
+        }
+    }
+
+    override suspend fun cachedStudentInfo(): StudentInfo? = withContext(Dispatchers.IO) {
+        val encoded = authStore.studentInfoWire ?: return@withContext null
+        runCatching { decodeStudentInfo(Base64.decode(encoded, Base64.NO_WRAP)) }.getOrNull()
+    }
+
+    override suspend fun refreshStudentInfo(): StudentInfo? = withContext(Dispatchers.IO) {
+        try {
+            val wire = api.studentInfo("".toRequestBody(jsonMediaType)).use {
+                RustPortalCore.mapStudentInfoNative(it.bytes())
+            }
+            val profile = decodeStudentInfo(wire) ?: return@withContext null
+            authStore.studentInfoWire = Base64.encodeToString(wire, Base64.NO_WRAP)
+            profile
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     override suspend fun refreshProfileIfNeeded() {
         val student = authStore.username?.takeIf { it.isNotBlank() } ?: return

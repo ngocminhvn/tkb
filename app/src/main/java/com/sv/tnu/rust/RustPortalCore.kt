@@ -35,6 +35,7 @@ object RustPortalCore {
         responseBody: ByteArray,
     ): ByteArray
     private external fun mapLoginNative(payload: ByteArray): ByteArray
+    external fun mapStudentInfoNative(payload: ByteArray): ByteArray
     private external fun mapAvatarNative(payload: ByteArray): ByteArray
     private external fun saveAvatarNative(payload: ByteArray, targetPath: String): ByteArray
     private external fun timetableRequestNative(semester: Int): ByteArray
@@ -398,6 +399,38 @@ object PortalBinaryDecoder {
         val session = SchoolSessionTokens(reader.string(), reader.optionalString(), reader.optionalString())
         reader.finish()
         return session
+    }
+
+    fun decodeStudentInfo(bytes: ByteArray): com.sv.tnu.schools.StudentInfo {
+        val reader = Reader(bytes, 'I'.code.toByte())
+        val profile = com.sv.tnu.schools.StudentInfo(
+            id = reader.string(),
+            name = reader.string(),
+            birthDate = reader.string(),
+            gender = reader.string(),
+            status = reader.string(),
+            phone = reader.string(),
+            identityNumber = reader.string(),
+            ethnicity = reader.string(),
+            religion = reader.string(),
+            birthPlace = reader.string(),
+            nationality = reader.string(),
+            email = reader.string(),
+            secondEmail = reader.string(),
+            address = reader.string(),
+            className = reader.string(),
+            major = reader.string(),
+            specialization = reader.string(),
+            faculty = reader.string(),
+            program = reader.string(),
+            academicYears = reader.string(),
+            advisorId = reader.string(),
+            advisorName = reader.string(),
+            advisorEmail = reader.string(),
+            advisorPhone = reader.string(),
+        )
+        reader.finish()
+        return profile
     }
 
     fun decodeAvatar(bytes: ByteArray): Avatar {

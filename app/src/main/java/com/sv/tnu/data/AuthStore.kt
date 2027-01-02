@@ -81,6 +81,10 @@ class AuthStore(context: Context) {
         get() = prefs.getString(KEY_AVATAR_PATH, null)
         set(value) = prefs.edit().putString(KEY_AVATAR_PATH, value).apply()
 
+    var studentInfoWire: String?
+        get() = prefs.getString("student_info_v1", null)
+        set(value) = prefs.edit().putString("student_info_v1", value).apply()
+
     var studentName: String?
         get() = prefs.getString(KEY_STUDENT_NAME, null)
         set(value) = prefs.edit().putString(KEY_STUDENT_NAME, value).apply()
@@ -137,6 +141,7 @@ class AuthStore(context: Context) {
         if (RustPortalCore.accountChanged(this.username, username)) {
             // A newly signed-in account must never inherit another
             // student's name/avatar from encrypted preferences.
+            studentInfoWire = null
             studentName = null
             avatarPath = null
             lastProfileCheck = 0L
