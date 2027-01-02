@@ -70,14 +70,6 @@ internal fun StudentHeader(
     val timetableRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val refreshing = refreshingOverride ?: timetableRefreshing
 
-    val refreshTransition = rememberInfiniteTransition(label = "student-header-refresh")
-    val refreshAngle by refreshTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(animation = tween(1_000, easing = LinearEasing)),
-        label = "student-header-refresh-angle",
-    )
-
     AppHeaderRow(height = 64.dp) {
         AppHeaderCircle(isDark = isDark, size = 42.dp) {
             UserAvatar(
@@ -115,11 +107,22 @@ internal fun StudentHeader(
             enabled = !refreshing,
             onClick = onRefresh,
         ) {
+            val iconSize = Modifier.size(20.dp)
+            val iconModifier = if (refreshing) {
+                val transition = rememberInfiniteTransition(label = "student-header-refresh")
+                val angle = transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(animation = tween(1_000, easing = LinearEasing)),
+                    label = "student-header-refresh-angle",
+                )
+                iconSize.graphicsLayer { rotationZ = angle.value }
+            } else iconSize
             Icon(
                 imageVector = Icons.Default.Refresh,
                 contentDescription = "Đồng bộ",
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp).rotate(if (refreshing) refreshAngle else 0f),
+                modifier = iconModifier,
             )
         }
         Spacer(modifier = Modifier.width(8.dp))

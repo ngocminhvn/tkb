@@ -1,5 +1,7 @@
 package com.sv.tnu.ui
 
+import android.app.ActivityManager
+import androidx.compose.runtime.withFrameNanos
 import com.sv.tnu.ui.components.AppHeaderRow
 import com.sv.tnu.ui.components.StudentHeader
 
@@ -82,13 +84,19 @@ fun MainScreen(
     val home = NavigationTab.TIMETABLE.ordinal
     val pager = rememberPagerState(initialPage = home) { NavigationTab.entries.size }
     val scope = rememberCoroutineScope()
-    val account = authStore.username
+    val account = timetableViewModel.studentId
     val appContext = LocalContext.current.applicationContext
     val gradeRepository = remember(account, authStore) {
-        GradeRepository(appContext, authStore, TnutApiClient.create(authStore))
+        GradeRepository(appContext, authStore, lazy { TnutApiClient.create(authStore) })
     }
+    val lowRam = remember(appContext) {
+        appContext.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
+    }
+    var firstFrameReady by remember { mutableStateOf(false) }
     LaunchedEffect(gradeRepository) {
-        if (!account.isNullOrBlank()) gradeRepository.loadCachedTranscript()
+        withFrameNanos { }
+        firstFrameReady = true
+        if (account.isNotBlank()) gradeRepository.loadCachedTranscript()
     }
     val selectedIndex = pager.settledPage
     var showQuiz by rememberSaveable { mutableStateOf(false) }
@@ -159,7 +167,7 @@ fun MainScreen(
         HorizontalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = if (firstFrameReady && !lowRam) 1 else 0,
             userScrollEnabled = !showQuiz && !showGrades && !WindowInsets.isImeVisible,
             flingBehavior = PagerDefaults.flingBehavior(
                 state = pager,

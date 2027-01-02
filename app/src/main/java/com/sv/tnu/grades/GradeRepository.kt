@@ -15,8 +15,10 @@ import java.io.File
 class GradeRepository(
     private val context: Context,
     private val authStore: AuthStore,
-    private val api: TnutApi,
+    api: Lazy<TnutApi>,
 ) {
+    private val api by api
+
     companion object {
         private val cache = MutableStateFlow<Pair<String, GradeTranscript>?>(null)
         val cachedTranscript = cache.asStateFlow()
@@ -30,15 +32,12 @@ class GradeRepository(
 
     fun getCurrentSemesterId(): String? = authStore.hocKy.takeIf { it != 0 }?.toString()
 
-    private fun cacheFile(): File {
-        val user = authStore.username?.takeIf { it.isNotBlank() } ?: "default"
-        return File(context.filesDir, "grades_cache_${user}.json")
-    }
+    private fun cacheFile(user: String) = File(context.filesDir, "grades_cache_${user}.json")
 
     suspend fun loadCachedTranscript(): GradeTranscript? = withContext(Dispatchers.IO) {
         val user = authStore.username?.takeIf { it.isNotBlank() } ?: "default"
         cache.value?.takeIf { it.first == user }?.let { return@withContext it.second }
-        val file = cacheFile()
+        val file = cacheFile(user)
         if (!file.exists()) return@withContext null
         try {
             val bytes = RustGradeCore.loadCachedGrades(file.absolutePath) ?: return@withContext null
@@ -73,7 +72,7 @@ class GradeRepository(
             val wireBytes = RustGradeCore.mapGradesBytes(studentId, studentName, rawBytes, symbolBytes, now)
             val transcript = RustGradeCore.decodeGrades(wireBytes)
             try {
-                val file = cacheFile()
+                val file = cacheFile(user)
                 RustGradeCore.saveCachedGrades(file.absolutePath, wireBytes)
             } catch (_: Exception) {}
 

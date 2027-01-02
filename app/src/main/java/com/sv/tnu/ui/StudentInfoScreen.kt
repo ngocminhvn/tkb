@@ -39,6 +39,7 @@ internal fun StudentInfoScreen(
     val cached by GradeRepository.cachedTranscript.collectAsStateWithLifecycle()
     val overview = cached?.takeIf { it.first == viewModel.studentId }?.second?.overview
     val info = profile
+    val largeText = LocalDensity.current.fontScale > 1.2f
     Scaffold(topBar = topBar, containerColor = Color.Transparent) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
@@ -61,10 +62,21 @@ internal fun StudentInfoScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatItem(Modifier.weight(1f), "GPA tích lũy", overview?.dtbTichLuy4.displayValue())
-                        StatItem(Modifier.weight(1f), "Tín chỉ đạt", overview?.soTinChiTichLuy.displayValue())
-                        StatItem(Modifier.weight(1f), "Lịch thi", "${exams.scheduled} buổi")
+                    val gpa = overview?.dtbTichLuy4.displayValue()
+                    val credits = overview?.soTinChiTichLuy.displayValue()
+                    val sessions = "${exams.scheduled} buổi"
+                    if (largeText) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileField("GPA tích lũy", gpa)
+                            ProfileField("Tín chỉ đạt", credits)
+                            ProfileField("Lịch thi", sessions)
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatItem(Modifier.weight(1f), "GPA tích lũy", gpa)
+                            StatItem(Modifier.weight(1f), "Tín chỉ đạt", credits)
+                            StatItem(Modifier.weight(1f), "Lịch thi", sessions)
+                        }
                     }
                 }
             }
