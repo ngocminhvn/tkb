@@ -89,12 +89,16 @@ internal fun StudentInfoScreen(
                 )
             }
             if (info != null) {
-                if (listOf(info.birthDate, info.gender, info.phone, info.identityNumber,
+                if (listOf(info.id, info.name, info.status,
+                        info.birthDate, info.gender, info.phone, info.identityNumber,
                         info.ethnicity, info.religion, info.birthPlace, info.nationality,
                         info.email, info.secondEmail, info.address).any { it.isNotBlank() }) {
                     ProfileGroup("Thông tin cá nhân", collapsed = true) {
+                        ProfileField("Mã SV", info.id)
+                        ProfileField("Tên sinh viên", info.name)
                         ProfileField("Ngày sinh", info.birthDate)
                         ProfileField("Giới tính", info.gender)
+                        ProfileField("Trạng thái", info.status)
                         ProfileField("Điện thoại", info.phone)
                         ProfileField("CMND/CCCD", info.identityNumber)
                         ProfileField("Dân tộc", info.ethnicity)
@@ -106,8 +110,10 @@ internal fun StudentInfoScreen(
                         ProfileField("Địa chỉ", info.address)
                     }
                 }
-                if (listOf(info.major, info.specialization, info.faculty, info.program, info.academicYears).any { it.isNotBlank() }) {
+                if (listOf(info.className, info.major, info.specialization,
+                        info.faculty, info.program, info.academicYears).any { it.isNotBlank() }) {
                     ProfileGroup("Thông tin khóa học") {
+                        ProfileField("Lớp", info.className)
                         ProfileField("Ngành", info.major)
                         ProfileField("Chuyên ngành", info.specialization)
                         ProfileField("Khoa", info.faculty)
